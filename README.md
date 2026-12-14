@@ -1,5 +1,7 @@
 # Defuse
 
+[![test](https://github.com/amalikmuhd/defuse/actions/workflows/test.yml/badge.svg)](https://github.com/amalikmuhd/defuse/actions/workflows/test.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/amalikmuhd/defuse/badge)](https://scorecard.dev/viewer/?uri=github.com/amalikmuhd/defuse)
+
 **Find and remove malware hidden in your repos' config files, clean your dev machine, and lock your repos so it can't spread again.**
 
 Defuse is a [Claude Code](https://claude.com/claude-code) plugin. You describe what happened ("my GitHub account force-pushed commits I didn't write"), and Claude walks you through the whole incident: what's infected, how to fix it without losing anyone's work, which secrets to rotate, and how to make sure it can't happen again. Nothing is changed without your OK.
@@ -96,6 +98,16 @@ scripts=plugins/defuse/skills/defuse/scripts
 $scripts/sweep-github.sh --out ./defuse-run      # needs gh, logged in
 $scripts/plan-fix.sh --out ./defuse-run
 $scripts/apply-fix.sh --out ./defuse-run --repo owner/name          # dry run
+```
+
+## Verify your download
+
+Every release on the [Releases page](https://github.com/amalikmuhd/defuse/releases) has a source tarball, `SHA256SUMS`, and a signed build-provenance attestation that proves it was built by this repository's release workflow from the tagged commit:
+
+```bash
+gh release download v0.3.0 -R amalikmuhd/defuse
+shasum -a 256 -c SHA256SUMS
+gh attestation verify defuse-0.3.0.tar.gz -R amalikmuhd/defuse
 ```
 
 ## Limits
