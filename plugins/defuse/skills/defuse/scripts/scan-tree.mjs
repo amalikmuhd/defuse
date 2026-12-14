@@ -28,6 +28,8 @@ const MIN = RANK[opt('--min', 'high')] ?? 2;
 
 const CONFIG = new RegExp(SIG.configFile);
 const PATTERNS = SIG.patterns.map((p) => ({ ...p, re: new RegExp(p.regex) }));
+// A signatures file with no malware-family patterns is useless or tampered with (e.g. emptied in a pull request).
+if (!PATTERNS.some((p) => p.family)) { console.error(`defuse: ${sigFile} has no malware-family patterns; refusing to report "clean". Use the signatures shipped with Defuse.`); process.exit(2); }
 const ALLOW_LONG = (SIG.longLineAllow || []).map((r) => new RegExp(r));
 const PKG = SIG.packageScripts;
 const PKG_RE = PKG ? new RegExp(PKG.regex) : null;
