@@ -18,6 +18,7 @@ Your job, in order: understand what happened, find every infected place, fix it 
 - **"Not found" is not "clean".** Say exactly what you checked. If persistence is found or you can't clear the machine with confidence, recommend an OS reinstall.
 - **Don't blame people.** Messages to teammates describe what the malware did, not whose fault it was.
 - **No AI attribution in commits** unless the user asks for it.
+- Paths like `scripts/…` and `references/…` are relative to this skill's folder. Outside Claude Code that is usually `~/.defuse/plugins/defuse/skills/defuse/`. Always run the scripts from there, never from inside a suspect repo.
 - Run any Node script with a Node runtime the user already trusts. If `node` isn't installed, don't install it on a possibly infected host just for this; the bash scripts and `gh` are enough for the GitHub work.
 
 ## Phase 1: Triage
