@@ -2,7 +2,7 @@
 # Defuse self-tests. Fixtures are inert: they match the signatures but contain no executable logic.
 # NODE can point at any Node runtime (default: node).
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 NODE=${NODE:-node}
 SCAN=plugins/defuse/skills/defuse/scripts/scan-tree.mjs
 fail=0
@@ -86,7 +86,8 @@ echo "integrations: point at the real playbook"
 target="plugins/defuse/skills/defuse/SKILL.md"
 [ -f "$target" ] && pass "$target exists" || bad "$target missing"
 for f in integrations/cursor/defuse.mdc integrations/agents/AGENTS.defuse.md; do
-  [ -f "$f" ] && grep -q "~/.defuse/$target" "$f" && pass "$f -> ~/.defuse/$target" || bad "$f missing or wrong path"
+  # shellcheck disable=SC2088 # a literal "~/.defuse" path is what the files must contain
+  [ -f "$f" ] && grep -qF "~/.defuse/$target" "$f" && pass "$f -> ~/.defuse/$target" || bad "$f missing or wrong path"
 done
 head -1 integrations/cursor/defuse.mdc | grep -qx -- '---' && grep -q '^alwaysApply: false' integrations/cursor/defuse.mdc && pass "cursor rule frontmatter" || bad "cursor rule frontmatter"
 

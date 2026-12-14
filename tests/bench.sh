@@ -2,7 +2,7 @@
 # Scanner benchmark: a generated tree of 50,000 files (40k code, 10k other). Target: under 10 s.
 # NODE can point at any Node runtime (default: node).
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 NODE=${NODE:-node}
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 line='export const value = { a: 1, b: [1, 2, 3], c: "some ordinary source text" };'
