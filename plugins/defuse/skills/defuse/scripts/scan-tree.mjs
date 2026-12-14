@@ -42,6 +42,8 @@ const PKG_RE = PKG ? new RegExp(PKG.regex) : null;
 const BAD_PKGS = new Set((SIG.badPackages || []).map((b) => `${b.name}@${b.version}`));
 
 const CODE_EXT = /\.(c|m)?(j|t)sx?$/;
+const PKG_FILES = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/;
+const RELEVANT = (posix) => CODE_EXT.test(posix) || PKG_FILES.test(posix);
 const SKIP_DIRS = new Set(['.git', '.next', '.turbo', '.expo', '.vercel', '.output', 'coverage', '.cache', 'Pods', 'DerivedData']);
 // Files up to FULL_BYTES are read whole. Bigger files are never skipped silently: their first and last
 // EDGE_BYTES are scanned (payloads are appended at the end) and the file is reported as partially scanned.
@@ -51,6 +53,7 @@ const withNM = flag('--include-node-modules');
 const strict = flag('--strict');
 
 const findings = [];
+const started = Date.now();
 const unscanned = []; // { file, reason }
 let filesScanned = 0;
 const SKIP_SELF = new Set([resolve(SELF), resolve(sigFile)]);
@@ -90,11 +93,11 @@ function rawExcerpt(line, idx) {
 function scanFile(abs, rel) {
   if (SKIP_SELF.has(resolve(abs))) return;
   const posix = rel.split(sep).join('/');
+  // Only code, package.json and lockfiles are pattern-checked, so don't read images, databases or bundles at all.
+  if (!RELEVANT(posix)) return;
   let st;
   try { st = statSync(abs); } catch (e) { unscanned.push({ file: posix, reason: `cannot stat (${e.code})` }); return; }
   if (st.size > FULL_BYTES) {
-    // Only code, package.json and lockfiles are pattern-checked; a huge database journal or app bundle is not.
-    if (!CODE_EXT.test(posix) && !/(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/.test(posix)) return;
     let parts;
     try { parts = readEdges(abs, st.size); } catch (e) { unscanned.push({ file: posix, reason: `cannot read (${e.code})` }); return; }
     filesScanned++;
@@ -243,7 +246,7 @@ if (ageDays > 60) console.error(`defuse: signatures are ${ageDays} days old. Upd
 if (flag('--json')) {
   console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned }, null, 2));
 } else {
-  console.log(`defuse scan · signatures ${SIG.version} · ${filesScanned} files scanned`);
+  console.log(`defuse scan · signatures ${SIG.version} · ${filesScanned} code/package files scanned in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   if (unscanned.length) {
     console.log(`\n${unscanned.length} file(s) not fully scanned${strict ? ' (--strict: counts as a finding)' : ''}:`);
     for (const u of unscanned.slice(0, 20)) console.log(`  UNSCANNED ${u.file}: ${u.reason}`);
