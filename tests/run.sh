@@ -57,6 +57,15 @@ printf '{"version":"x","configFile":"x","patterns":[]}' > "$ev/empty-sigs.json"
 $NODE $SCAN tests/fixtures/infected --signatures "$ev/empty-sigs.json" >/dev/null 2>&1; [ $? -eq 2 ] && pass "signatures without family patterns refused" || bad "empty signatures accepted"
 rm -rf "$ev"
 
+echo "scanner: git history mode"
+gh_tmp=$(mktemp -d)
+( cd "$gh_tmp" && git init -q && git config user.email t@example.com && git config user.name t \
+  && printf 'export default {};\n' > postcss.config.mjs && git add . && git commit -qm clean \
+  && cp "$OLDPWD/tests/fixtures/infected/postcss.config.mjs" . && git stash -q )
+$NODE $SCAN "$gh_tmp" --min critical >/dev/null; [ $? -eq 0 ] && pass "working tree is clean after stash" || bad "working tree not clean"
+$NODE $SCAN "$gh_tmp" --git-history --json --min critical | grep -q '"id": "DD-GLOBAL-O"' && pass "payload only in a stash is found with --git-history" || bad "history mode missed stashed payload"
+rm -rf "$gh_tmp"
+
 echo "shell scripts: syntax"
 for s in plugins/defuse/skills/defuse/scripts/*.sh plugins/defuse/templates/hooks/*; do
   [ -f "$s" ] || continue
