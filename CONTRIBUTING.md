@@ -9,7 +9,7 @@ Test fixtures must be **inert**: they match the signatures but contain no execut
 1. Edit `plugins/defuse/skills/defuse/signatures.json`: add a pattern with `id`, `severity`, `scope`, `regex` and a plain-English `why`.
 2. If it's a family marker, add the matching POSIX ERE to `DEFUSE_ERE_FAMILY` in `scripts/lib.sh` so the GitHub sweep finds it too.
 3. Add an inert fixture that triggers it and, if it could misfire, a clean fixture that must **not** trigger it.
-4. Bump `version` in `signatures.json` (`YYYY.MM.DD`) and note it under **Signatures** in `CHANGELOG.md`.
+4. Bump `version` in `signatures.json` (`YYYY.MM.DD`, with `.N` for a second change on the same day) and note it under **Signatures** in `CHANGELOG.md`.
 5. Run `tests/run.sh`.
 
 ## Changing the skill or scripts
