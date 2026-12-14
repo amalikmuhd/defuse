@@ -2,13 +2,17 @@
 // Defuse tree scanner: finds injected loaders in a working tree without running anything in it.
 // No dependencies on purpose: it must run before `npm install`, and must never load the repo's code.
 //
-// Usage: node scan-tree.mjs [dir ...] [--json] [--signatures path] [--include-node-modules] [--min high|medium|critical] [--strict]
+// Usage: node scan-tree.mjs [dir ...] [--json] [--sarif out.sarif] [--git-history] [--signatures path]
+//                            [--include-node-modules] [--min high|medium|critical] [--strict]
+// --git-history: each dir is a git repo; scan every file version reachable from any branch, tag, stash or reflog
+//                entry (read from the object database, nothing is checked out).
 // Exit code: 0 = nothing at or above --min (default: high), 1 = findings (or, with --strict, files it could not fully read),
 // 2 = usage error.
 //
 // It reads files as text only. It never imports, requires or evaluates anything it scans.
 
-import { readdirSync, readFileSync, statSync, existsSync, lstatSync, openSync, readSync, closeSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, statSync, existsSync, lstatSync, openSync, readSync, closeSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, relative, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +20,8 @@ const SELF = fileURLToPath(import.meta.url);
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
-const roots = args.filter((a, i) => !a.startsWith('--') && !['--signatures', '--min'].includes(args[i - 1]));
+const VALUE_FLAGS = ['--signatures', '--min', '--sarif'];
+const roots = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]));
 if (roots.length === 0) roots.push('.');
 
 const sigPath = opt('--signatures', join(dirname(SELF), '..', 'signatures.json'));
@@ -140,6 +145,46 @@ function scanText(text, posix, lineBase) {
   }
 }
 
+// Read every blob reachable from all refs, stashes and reflogs, without checking anything out.
+// git only reads its object database here; hooks and fsmonitor are disabled in case the repo's config sets them.
+function git(repo, gitArgs, input) {
+  const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', repo, ...gitArgs],
+    { input, maxBuffer: 1 << 30 });
+  if (r.status !== 0) { console.error(`defuse: git ${gitArgs[0]} failed in ${repo}: ${r.stderr}`); process.exit(2); }
+  return r.stdout;
+}
+
+function scanHistory(repo) {
+  const wanted = (path) => CODE_EXT.test(path) || /(^|\/)package\.json$/.test(path);
+  const paths = new Map(); // blob sha -> first path seen
+  for (const line of git(repo, ['rev-list', '--all', '--reflog', '--objects']).toString('utf8').split('\n')) {
+    const sp = line.indexOf(' ');
+    if (sp < 0) continue;
+    const sha = line.slice(0, sp), path = line.slice(sp + 1);
+    if (wanted(path) && !paths.has(sha)) paths.set(sha, path);
+  }
+  if (paths.size === 0) return;
+  const out = git(repo, ['cat-file', '--batch'], [...paths.keys()].join('\n') + '\n');
+  let pos = 0;
+  while (pos < out.length) {
+    const nl = out.indexOf(10, pos);
+    const [sha, type, size] = out.subarray(pos, nl).toString('utf8').split(' ');
+    const len = Number(size);
+    const body = out.subarray(nl + 1, nl + 1 + len);
+    pos = nl + 1 + len + 1;
+    if (type !== 'blob') continue;
+    const label = `${paths.get(sha)}@${sha.slice(0, 12)}`;
+    if (len > FULL_BYTES) { unscanned.push({ file: label, reason: 'larger than 64 MiB (history mode reads whole blobs only)' }); continue; }
+    filesScanned++;
+    const before = findings.length;
+    scanText(body.toString('utf8'), paths.get(sha), 0);
+    for (let i = before; i < findings.length; i++) {
+      findings[i].file = label;
+      findings[i].where = `git -C ${repo} log --all --reflog --oneline --find-object=${sha}`;
+    }
+  }
+}
+
 function walk(dir, root) {
   let entries;
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -159,7 +204,8 @@ function walk(dir, root) {
 for (const r of roots) {
   const root = resolve(r);
   if (!existsSync(root)) { console.error(`defuse: no such path: ${r}`); process.exit(2); }
-  if (lstatSync(root).isFile()) scanFile(root, relative(dirname(root), root));
+  if (flag('--git-history')) scanHistory(root);
+  else if (lstatSync(root).isFile()) scanFile(root, relative(dirname(root), root));
   else walk(root, root);
 }
 
@@ -181,6 +227,7 @@ if (flag('--json')) {
       console.log(`\n[${f.severity.toUpperCase()}] ${f.id}  ${f.file}${f.line ? ':' + f.line : ''}`);
       console.log(`  ${f.why}`);
       console.log(`  ${f.excerpt}`);
+      if (f.where) console.log(`  commits: ${f.where}`);
     }
     console.log(`\n${shown.length} finding(s). Do NOT install, build, run dev or test in this tree until they are resolved.`);
   }
