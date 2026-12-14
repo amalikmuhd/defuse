@@ -3,14 +3,16 @@
   "name": "defuse",
   "description": "Defuse: find and remove malware injected into your repos' config files, clean your dev machine, and lock your repos so it can't spread again.",
   "owner": {
-    "name": "amalikmuhd"
+    "name": "amalikmuhd",
+    "url": "https://github.com/amalikmuhd"
   },
   "plugins": [
     {
       "name": "defuse",
       "description": "Incident response for config-file supply-chain malware (obfuscated loaders hidden in postcss/eslint/jest/babel configs that steal secrets and force-push themselves into every repo you can reach). Scans your machine and GitHub account, cleans infected branches safely, and hardens against a repeat.",
       "author": {
-        "name": "amalikmuhd"
+        "name": "amalikmuhd",
+        "url": "https://github.com/amalikmuhd"
       },
       "source": "./plugins/defuse",
       "category": "security",
