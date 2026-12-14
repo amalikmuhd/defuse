@@ -130,6 +130,14 @@ gh attestation verify defuse-0.3.0.tar.gz -R amalikmuhd/defuse
 
 New indicators, false positives and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). **Never paste live malware** into an issue or PR; use hashes and defanged snippets. Report bypasses privately: see [SECURITY.md](SECURITY.md).
 
+## Author
+
+Built by [@amalikmuhd](https://github.com/amalikmuhd) after cleaning up a real infection. Say hi or send feedback:
+
+- LinkedIn: [linkedin.com/in/amalikmuhd](https://www.linkedin.com/in/amalikmuhd)
+- X: [@amalikmuhd](https://x.com/amalikmuhd)
+- Instagram: [@amalikmuhdd](https://www.instagram.com/amalikmuhdd)
+
 ## License
 
 MIT © amalikmuhd
