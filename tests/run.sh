@@ -42,5 +42,13 @@ for j in .claude-plugin/marketplace.json plugins/defuse/.claude-plugin/plugin.js
   $NODE -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" "$j" && pass "$j" || bad "$j"
 done
 
+echo "integrations: point at the real playbook"
+target="plugins/defuse/skills/defuse/SKILL.md"
+[ -f "$target" ] && pass "$target exists" || bad "$target missing"
+for f in integrations/cursor/defuse.mdc integrations/agents/AGENTS.defuse.md; do
+  [ -f "$f" ] && grep -q "~/.defuse/$target" "$f" && pass "$f -> ~/.defuse/$target" || bad "$f missing or wrong path"
+done
+head -1 integrations/cursor/defuse.mdc | grep -qx -- '---' && grep -q '^alwaysApply: false' integrations/cursor/defuse.mdc && pass "cursor rule frontmatter" || bad "cursor rule frontmatter"
+
 [ $fail -eq 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail
