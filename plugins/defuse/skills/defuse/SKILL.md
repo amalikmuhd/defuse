@@ -45,7 +45,9 @@ Scan code folders with the bundled scanner (it only reads files):
 ```
 node scripts/scan-tree.mjs ~/code ~/Developer --min medium
 node scripts/scan-tree.mjs <repo> --include-node-modules   # a second pass inside dependencies
+node scripts/scan-tree.mjs <repo> --git-history            # every branch, stash and reflog entry of a local clone
 ```
+Use `--git-history` on every local clone before anyone pushes from it again: an old infected branch or stash pushed back would undo the cleanup.
 Show the findings with their excerpts and let the user judge medium ones. Each finding says why it matters.
 
 ### 2b. A new machine that received files from an infected one
