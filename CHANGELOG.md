@@ -18,7 +18,7 @@ Detection
 
 Performance
 - The scanner reads only code, package and lock files (7.2 s → 2.6 s on 32k real files). New benchmark.
-- The GitHub sweep scans 4 repos in parallel (`--jobs`) and caches verdicts by commit.
+- The GitHub sweep scans 4 repos in parallel (`--jobs`) and caches verdicts by commit (117 s → 50 s on 7 real repos, 41 hits each time).
 
 Project
 - Actions pinned to SHAs, plus Dependabot, ShellCheck, OpenSSF Scorecard, and attested releases with checksums.
