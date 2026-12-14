@@ -31,6 +31,32 @@ tmp=$(mktemp -d); ln -s "$PWD/tests/fixtures/infected" "$tmp/link"
 $NODE $SCAN "$tmp" >/dev/null; [ $? -eq 0 ] && pass "symlinked dir ignored" || bad "followed symlink"
 rm -rf "$tmp"
 
+echo "scanner: evasion attempts"
+ev=$(mktemp -d)
+# Unicode no-break spaces instead of spaces
+{ printf 'export default config;'; i=0; while [ $i -lt 250 ]; do printf '\302\240'; i=$((i+1)); done; printf "global.o='8-0000';// INERT-DEFUSE-FIXTURE\n"; } > "$ev/postcss.config.js"
+$NODE $SCAN "$ev/postcss.config.js" --json | grep -q '"id": "GEN-WS-TAIL"' && pass "Unicode-space padding detected" || bad "Unicode-space padding missed"
+# Trojan Source bidi controls
+printf 'const isAdmin = false; /* \342\200\256 } \342\201\246 if (isAdmin) */\n' > "$ev/auth.js"
+$NODE $SCAN "$ev/auth.js" --json --min medium | grep -q '"id": "GEN-BIDI"' && pass "bidi control characters detected" || bad "bidi missed"
+# A 70 MiB config with the payload at the very end must not be skipped
+mkdir -p "$ev/big"; { printf 'export default config;\n'; head -c 73400320 /dev/zero | tr '\0' '\n'; printf "global.o='8-0000';// INERT-DEFUSE-FIXTURE\n"; } > "$ev/big/jest.config.js"
+out=$($NODE $SCAN "$ev/big" --json --min critical)
+grep -q '"id": "DD-GLOBAL-O"' <<<"$out" && pass "payload at the end of a 70 MiB file detected" || bad "payload in huge file missed"
+grep -q 'only the first and last' <<<"$out" && pass "huge file reported as partially scanned" || bad "partial scan not reported"
+rm "$ev/big/jest.config.js"; mkdir -p "$ev/big2"; head -c 70000000 /dev/zero | tr '\0' 'a' > "$ev/big2/notes.js"
+$NODE $SCAN "$ev/big2" >/dev/null; c1=$?; $NODE $SCAN "$ev/big2" --strict >/dev/null; c2=$?
+[ $c1 -eq 0 ] && [ $c2 -eq 1 ] && pass "--strict fails on files not fully scanned" || bad "--strict exit codes $c1/$c2"
+rm -rf "$ev/big2"
+# Regex blow-up: a 5 MB line of spaces with nothing after it must finish quickly
+mkdir -p "$ev/redos"; { printf 'export default config;'; head -c 5000000 /dev/zero | tr '\0' ' '; printf '\n'; } > "$ev/redos/eslint.config.js"
+t0=$(date +%s); $NODE $SCAN "$ev/redos" >/dev/null; t1=$(date +%s)
+[ $((t1 - t0)) -le 2 ] && pass "5 MB whitespace line scanned in $((t1 - t0))s" || bad "5 MB whitespace line took $((t1 - t0))s"
+# A tampered signatures file (no family patterns) must be refused, not report clean
+printf '{"version":"x","configFile":"x","patterns":[]}' > "$ev/empty-sigs.json"
+$NODE $SCAN tests/fixtures/infected --signatures "$ev/empty-sigs.json" >/dev/null 2>&1; [ $? -eq 2 ] && pass "signatures without family patterns refused" || bad "empty signatures accepted"
+rm -rf "$ev"
+
 echo "shell scripts: syntax"
 for s in plugins/defuse/skills/defuse/scripts/*.sh plugins/defuse/templates/hooks/*; do
   [ -f "$s" ] || continue

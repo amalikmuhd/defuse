@@ -28,7 +28,7 @@ LOG="$OUT/applied.tsv"; touch "$LOG"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 
 strip_file() { # in -> out ; returns 1 if unsafe
-  awk '{ i = match($0, /[ \t]{200,}/); if (i > 0) $0 = substr($0, 1, i - 1); sub(/[ \t]+$/, ""); print }' "$1" > "$2.1"
+  awk -v run="${DEFUSE_WS_UNIT}{200,}" '{ i = match($0, run); if (i > 0) $0 = substr($0, 1, i - 1); sub(/[ \t]+$/, ""); print }' "$1" > "$2.1"
   if grep -vE "createRequire|^const require *= " "$2.1" | grep -qE '(^|[^.[:alnum:]_])require\('; then
     cp "$2.1" "$2"
   else

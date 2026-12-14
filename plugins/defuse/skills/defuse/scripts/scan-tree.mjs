@@ -2,12 +2,13 @@
 // Defuse tree scanner: finds injected loaders in a working tree without running anything in it.
 // No dependencies on purpose: it must run before `npm install`, and must never load the repo's code.
 //
-// Usage: node scan-tree.mjs [dir ...] [--json] [--signatures path] [--include-node-modules] [--min high|medium|critical]
-// Exit code: 0 = nothing at or above --min (default: high), 1 = findings, 2 = usage error.
+// Usage: node scan-tree.mjs [dir ...] [--json] [--signatures path] [--include-node-modules] [--min high|medium|critical] [--strict]
+// Exit code: 0 = nothing at or above --min (default: high), 1 = findings (or, with --strict, files it could not fully read),
+// 2 = usage error.
 //
 // It reads files as text only. It never imports, requires or evaluates anything it scans.
 
-import { readdirSync, readFileSync, statSync, existsSync, lstatSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, existsSync, lstatSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, relative, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +29,8 @@ const MIN = RANK[opt('--min', 'high')] ?? 2;
 
 const CONFIG = new RegExp(SIG.configFile);
 const PATTERNS = SIG.patterns.map((p) => ({ ...p, re: new RegExp(p.regex) }));
+// A signatures file with no malware-family patterns is useless or tampered with (e.g. emptied in a pull request).
+if (!PATTERNS.some((p) => p.family)) { console.error(`defuse: ${sigFile} has no malware-family patterns; refusing to report "clean". Use the signatures shipped with Defuse.`); process.exit(2); }
 const ALLOW_LONG = (SIG.longLineAllow || []).map((r) => new RegExp(r));
 const PKG = SIG.packageScripts;
 const PKG_RE = PKG ? new RegExp(PKG.regex) : null;
@@ -35,18 +38,44 @@ const BAD_PKGS = new Set((SIG.badPackages || []).map((b) => `${b.name}@${b.versi
 
 const CODE_EXT = /\.(c|m)?(j|t)sx?$/;
 const SKIP_DIRS = new Set(['.git', '.next', '.turbo', '.expo', '.vercel', '.output', 'coverage', '.cache', 'Pods', 'DerivedData']);
-const MAX_BYTES = 4 * 1024 * 1024;
+// Files up to FULL_BYTES are read whole. Bigger files are never skipped silently: their first and last
+// EDGE_BYTES are scanned (payloads are appended at the end) and the file is reported as partially scanned.
+const FULL_BYTES = 64 * 1024 * 1024;
+const EDGE_BYTES = 1024 * 1024;
 const withNM = flag('--include-node-modules');
+const strict = flag('--strict');
 
 const findings = [];
+const unscanned = []; // { file, reason }
 let filesScanned = 0;
 const SKIP_SELF = new Set([resolve(SELF), resolve(sigFile)]);
 
-function excerpt(line, idx) {
+// Spaces, tabs and the Unicode spaces an attacker could pad with instead (NBSP, en/em spaces, zero-width, ideographic, BOM).
+const WS = '[ \\t\\u00A0\\u2000-\\u200B\\u3000\\uFEFF]';
+const WS_RUN = new RegExp(`${WS}{200,}`);
+const WS_LEAD = new RegExp(`^${WS}+`);
+
+function readEdges(abs, size) {
+  const fd = openSync(abs, 'r');
+  try {
+    const head = Buffer.alloc(EDGE_BYTES), tail = Buffer.alloc(EDGE_BYTES);
+    readSync(fd, head, 0, EDGE_BYTES, 0);
+    readSync(fd, tail, 0, EDGE_BYTES, size - EDGE_BYTES);
+    return [head.toString('utf8'), tail.toString('utf8')];
+  } finally { closeSync(fd); }
+}
+
+// Show invisible characters (bidi controls, zero-width) as \uXXXX so the excerpt itself can't mislead.
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const visible = (t) => t.replace(INVISIBLE, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+
+function excerpt(line, idx) { return visible(rawExcerpt(line, idx)); }
+
+function rawExcerpt(line, idx) {
   // Show where the match is without dumping a whole obfuscated payload into the terminal.
-  const ws = line.search(/[ \t]{200,}/);
+  const ws = line.search(WS_RUN);
   if (ws >= 0) {
-    const tail = line.slice(ws).replace(/^[ \t]+/, '');
+    const tail = line.slice(ws).replace(WS_LEAD, '');
     return `${line.slice(0, Math.min(ws, 60))}⟨${line.length - line.trimEnd().length + (line.slice(ws).length - tail.length)} spaces⟩${tail.slice(0, 60)}…`;
   }
   const start = Math.max(0, idx - 40);
@@ -55,18 +84,33 @@ function excerpt(line, idx) {
 
 function scanFile(abs, rel) {
   if (SKIP_SELF.has(resolve(abs))) return;
-  let st;
-  try { st = statSync(abs); } catch { return; }
-  if (st.size > MAX_BYTES) return;
-  let text;
-  try { text = readFileSync(abs, 'utf8'); } catch { return; }
-  filesScanned++;
   const posix = rel.split(sep).join('/');
+  let st;
+  try { st = statSync(abs); } catch (e) { unscanned.push({ file: posix, reason: `cannot stat (${e.code})` }); return; }
+  if (st.size > FULL_BYTES) {
+    // Only code, package.json and lockfiles are pattern-checked; a huge database journal or app bundle is not.
+    if (!CODE_EXT.test(posix) && !/(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/.test(posix)) return;
+    let parts;
+    try { parts = readEdges(abs, st.size); } catch (e) { unscanned.push({ file: posix, reason: `cannot read (${e.code})` }); return; }
+    filesScanned++;
+    unscanned.push({ file: posix, reason: `only the first and last ${EDGE_BYTES / 1048576} MiB of ${(st.size / 1048576).toFixed(0)} MiB were scanned` });
+    scanText(parts[0], posix, 0);
+    scanText(parts[1], posix, null);
+    return;
+  }
+  let text;
+  try { text = readFileSync(abs, 'utf8'); } catch (e) { unscanned.push({ file: posix, reason: `cannot read (${e.code})` }); return; }
+  filesScanned++;
+  scanText(text, posix, 0);
+}
+
+// lineBase: offset for line numbers, or null when the text is a fragment whose line numbers are unknown.
+function scanText(text, posix, lineBase) {
   const isConfig = CONFIG.test(posix);
   const isCode = CODE_EXT.test(posix);
   const longOk = ALLOW_LONG.some((r) => r.test(posix));
 
-  if (posix.endsWith('package.json') && PKG_RE) {
+  if (lineBase === 0 && posix.endsWith('package.json') && PKG_RE) {
     try {
       const pj = JSON.parse(text);
       for (const h of PKG.hooks) {
@@ -91,7 +135,7 @@ function scanFile(abs, rel) {
       if (p.id === 'GEN-WS-TAIL' && longOk) continue;
       const m = p.re.exec(line);
       if (!m) continue;
-      findings.push({ file: posix, line: n + 1, id: p.id, family: p.family, severity: p.severity, why: p.why, excerpt: excerpt(line, m.index) });
+      findings.push({ file: posix, line: lineBase === null ? 0 : lineBase + n + 1, id: p.id, family: p.family, severity: p.severity, why: p.why, excerpt: excerpt(line, m.index) });
     }
   }
 }
@@ -121,9 +165,14 @@ for (const r of roots) {
 
 const shown = findings.filter((f) => RANK[f.severity] >= MIN);
 if (flag('--json')) {
-  console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown }, null, 2));
+  console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned }, null, 2));
 } else {
   console.log(`defuse scan · signatures ${SIG.version} · ${filesScanned} files scanned`);
+  if (unscanned.length) {
+    console.log(`\n${unscanned.length} file(s) not fully scanned${strict ? ' (--strict: counts as a finding)' : ''}:`);
+    for (const u of unscanned.slice(0, 20)) console.log(`  UNSCANNED ${u.file}: ${u.reason}`);
+    if (unscanned.length > 20) console.log(`  … and ${unscanned.length - 20} more (see --json)`);
+  }
   if (shown.length === 0) {
     console.log('No findings at or above the chosen severity. (Not found ≠ proven clean: see the report.)');
   } else {
@@ -136,4 +185,4 @@ if (flag('--json')) {
     console.log(`\n${shown.length} finding(s). Do NOT install, build, run dev or test in this tree until they are resolved.`);
   }
 }
-process.exit(shown.length ? 1 : 0);
+process.exit(shown.length || (strict && unscanned.length) ? 1 : 0);

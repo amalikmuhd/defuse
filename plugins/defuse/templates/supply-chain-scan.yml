@@ -1,5 +1,9 @@
 # Defuse supply-chain scan. Copy to .github/workflows/supply-chain-scan.yml
-# Needs scripts/defuse-scan.mjs and scripts/defuse-signatures.json in the repo.
+#
+# The scanner and its signatures come from a pinned Defuse commit, not from this repository,
+# so a pull request can't weaken the check by editing them. Replace __DEFUSE_COMMIT__ with the
+# full commit SHA of a Defuse release:
+#   gh api repos/amalikmuhd/defuse/commits/v0.3.0 -q .sha
 # Make "supply-chain-scan" a required status check so infected code can't be merged.
 name: Supply-chain scan
 on:
@@ -12,15 +16,23 @@ jobs:
   scan:
     name: supply-chain-scan
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      # Consider pinning this action to a full commit SHA.
-      - uses: actions/checkout@v4
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: src
+          persist-credentials: false
+      - name: Check out Defuse (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: amalikmuhd/defuse
+          ref: __DEFUSE_COMMIT__
+          path: defuse
           persist-credentials: false
       # Plain node only: never install dependencies or run the repo's tools before scanning.
       - name: Scan
-        run: node scripts/defuse-scan.mjs . --min high
+        run: node defuse/plugins/defuse/skills/defuse/scripts/scan-tree.mjs src --min high --strict
       - name: Fail on force-push
         if: github.event_name == 'push' && github.event.forced
         env:
