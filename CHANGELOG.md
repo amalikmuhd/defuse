@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (2026-12-14)
+
+- Cursor rule (`integrations/cursor/defuse.mdc`) and an `AGENTS.md` snippet for Codex, Copilot, Windsurf and other agents. Both point to the same playbook, installed with `git clone … ~/.defuse`.
+- `AGENTS.md` for agents working on this repo.
+
 ## 0.1.0 (2026-12-14)
 
 First release.
