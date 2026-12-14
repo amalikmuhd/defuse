@@ -65,7 +65,13 @@ function readEdges(abs, size) {
   } finally { closeSync(fd); }
 }
 
-function excerpt(line, idx) {
+// Show invisible characters (bidi controls, zero-width) as \uXXXX so the excerpt itself can't mislead.
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const visible = (t) => t.replace(INVISIBLE, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+
+function excerpt(line, idx) { return visible(rawExcerpt(line, idx)); }
+
+function rawExcerpt(line, idx) {
   // Show where the match is without dumping a whole obfuscated payload into the terminal.
   const ws = line.search(WS_RUN);
   if (ws >= 0) {
@@ -82,6 +88,8 @@ function scanFile(abs, rel) {
   let st;
   try { st = statSync(abs); } catch (e) { unscanned.push({ file: posix, reason: `cannot stat (${e.code})` }); return; }
   if (st.size > FULL_BYTES) {
+    // Only code, package.json and lockfiles are pattern-checked; a huge database journal or app bundle is not.
+    if (!CODE_EXT.test(posix) && !/(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/.test(posix)) return;
     let parts;
     try { parts = readEdges(abs, st.size); } catch (e) { unscanned.push({ file: posix, reason: `cannot read (${e.code})` }); return; }
     filesScanned++;
