@@ -209,7 +209,33 @@ for (const r of roots) {
   else walk(root, root);
 }
 
+
+// SARIF 2.1.0 for GitHub code scanning (Security tab) and other tools.
+function toSarif(list) {
+  const LEVEL = { critical: 'error', high: 'error', medium: 'warning' };
+  const SCORE = { critical: '9.5', high: '8.0', medium: '5.0' };
+  const rules = new Map();
+  for (const f of list) if (!rules.has(f.id)) rules.set(f.id, {
+    id: f.id, name: f.id, shortDescription: { text: f.why.slice(0, 120) }, fullDescription: { text: f.why },
+    helpUri: 'https://github.com/amalikmuhd/defuse',
+    properties: { tags: ['security', 'supply-chain'], 'security-severity': SCORE[f.severity] },
+  });
+  return {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0',
+    runs: [{
+      tool: { driver: { name: 'Defuse', informationUri: 'https://github.com/amalikmuhd/defuse', version: SIG.version, rules: [...rules.values()] } },
+      results: list.map((f) => ({
+        ruleId: f.id, level: LEVEL[f.severity],
+        message: { text: `${f.why} Excerpt: ${f.excerpt}` },
+        locations: [{ physicalLocation: { artifactLocation: { uri: f.file.split('@')[0] }, region: { startLine: Math.max(f.line, 1) } } }],
+      })),
+    }],
+  };
+}
+
 const shown = findings.filter((f) => RANK[f.severity] >= MIN);
+if (opt('--sarif')) writeFileSync(opt('--sarif'), JSON.stringify(toSarif(shown), null, 2));
+
 if (flag('--json')) {
   console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned }, null, 2));
 } else {
