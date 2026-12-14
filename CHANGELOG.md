@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0 (2026-12-14)
+
+Security
+- The scanner no longer skips large files silently. Files over 64 MiB get their first and last 1 MiB scanned and are listed as UNSCANNED; `--strict` fails on them.
+- It refuses a signatures file with no malware-family patterns.
+- The CI template runs Defuse from a pinned upstream commit, so a pull request can't weaken the scan.
+- Unicode-space and zero-width padding is detected (scanner and GitHub scripts) and stripped.
+- New `GEN-BIDI` rule (Trojan Source). Invisible characters are escaped in excerpts.
+- The whitespace rule runs in linear time (a 5 MB line in under 1 s).
+- New THREAT_MODEL.md.
+
+Detection
+- `--git-history` scans every file version reachable from branches, tags, stashes and reflogs.
+- `--sarif` output; the CI template uploads it to the Security tab.
+- Warning when signatures are more than 60 days old.
+
+Performance
+- The scanner reads only code, package and lock files (7.2 s → 2.6 s on 32k real files). New benchmark.
+- The GitHub sweep scans 4 repos in parallel (`--jobs`) and caches verdicts by commit.
+
+Project
+- Actions pinned to SHAs, plus Dependabot, ShellCheck, OpenSSF Scorecard, and attested releases with checksums.
+- CODEOWNERS, issue templates, code of conduct.
+- Agent safety evals: planted instructions, approval before changes, over-triggering.
+- The scanner is tested on Windows; Windows usage is documented.
+
 ## 0.2.0 (2026-12-14)
 
 - Cursor rule (`integrations/cursor/defuse.mdc`) and an `AGENTS.md` snippet for Codex, Copilot, Windsurf and other agents. Both point to the same playbook, installed with `git clone … ~/.defuse`.
