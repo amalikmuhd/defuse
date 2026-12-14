@@ -12,6 +12,27 @@ Then just tell Claude what you saw, or type `/defuse`.
 
 ---
 
+## Cursor, Codex, Copilot and other AI coding tools
+
+The playbook and scripts work with any agent that can read files and run commands. Install once (no install script, on purpose: a security tool shouldn't teach you to pipe the internet into a shell):
+
+```bash
+git clone https://github.com/amalikmuhd/defuse ~/.defuse
+```
+
+**Cursor:** copy the rule into your project, or paste its contents into *Cursor Settings → Rules → User Rules* to have it everywhere:
+```bash
+mkdir -p .cursor/rules && cp ~/.defuse/integrations/cursor/defuse.mdc .cursor/rules/
+```
+Then, in Agent mode, describe what happened ("my GitHub account pushed commits I didn't write"). Keep auto-run off so you approve every command.
+
+**Codex, GitHub Copilot agent, Windsurf and other tools that read `AGENTS.md`:** append the snippet to your project's `AGENTS.md`:
+```bash
+cat ~/.defuse/integrations/agents/AGENTS.defuse.md >> AGENTS.md
+```
+
+Update with `git -C ~/.defuse pull`. Claude Code gets the deepest integration (the skill loads by itself when it's relevant); in other tools it depends on the agent following the rule.
+
 ## The attack it handles
 
 A loader is appended to the end of a build config (`postcss.config.js`, `eslint.config.js`, `jest.config.js`, `babel.config.js`, `tailwind.config.js`…), **after hundreds of spaces on the same line**, so the file looks normal in your editor:
