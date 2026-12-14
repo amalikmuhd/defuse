@@ -1,0 +1,20 @@
+{
+  "name": "defuse",
+  "description": "Find and remove config-file supply-chain malware from your dev machine and GitHub repos, then harden so it can't spread again.",
+  "version": "0.1.0",
+  "author": {
+    "name": "amalikmuhd"
+  },
+  "homepage": "https://github.com/amalikmuhd/defuse",
+  "repository": "https://github.com/amalikmuhd/defuse",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "malware",
+    "supply-chain",
+    "incident-response",
+    "postcss",
+    "github",
+    "force-push"
+  ]
+}

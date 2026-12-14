@@ -1,0 +1,36 @@
+{
+  "version": "2026.12.14",
+  "notes": "Patterns are JavaScript regular expressions (as strings). 'scope': 'config' applies only to build/tool config files, 'code' to any scanned JS/TS file, 'any' to every scanned file. Severity: critical = known malware family or C2; high = strong injection signal; medium = suspicious, needs a human look.",
+  "configFile": "(^|/)(\\.?eslintrc(\\.[cm]?js)?|[^/]*\\.config\\.[cm]?[jt]s|babel\\.config\\.json|metro\\.config\\.js|app\\.config\\.[jt]s)$",
+  "families": [
+    {
+      "id": "deaddrop-loader",
+      "name": "Blockchain dead-drop config loader (2026)",
+      "description": "Obfuscated loader appended after a long whitespace run to postcss/eslint/jest/babel/tailwind configs. Reads commands from TRON/Aptos/BSC transactions, steals env vars and wallet data, spawns detached node processes, and force-pushes itself into every repo the victim can reach.",
+      "references": ["references/ioc.md"]
+    }
+  ],
+  "patterns": [
+    { "id": "DD-GLOBAL-O", "family": "deaddrop-loader", "severity": "critical", "scope": "code", "regex": "global\\.o\\s*=\\s*['\"]\\d+-[0-9a-z]+['\"]", "why": "Campaign id global used by the dead-drop loader." },
+    { "id": "DD-GLOBAL-I", "family": "deaddrop-loader", "severity": "critical", "scope": "code", "regex": "global\\.i\\s*=\\s*['\"]\\d+-\\d+['\"]", "why": "Bot/campaign id global used by an earlier variant." },
+    { "id": "DD-GLOBAL-V", "family": "deaddrop-loader", "severity": "critical", "scope": "any", "regex": "global\\[['\"]_V['\"]\\]\\s*=", "why": "Bot id passed into detached child processes." },
+    { "id": "DD-STRTABLE", "family": "deaddrop-loader", "severity": "critical", "scope": "code", "regex": "var\\s+_\\$_[0-9a-f]{4}\\s*=\\s*\\(\\s*function", "why": "Obfuscator string table (_$_xxxx) seeded by the bot id." },
+    { "id": "DD-C2-IP", "family": "deaddrop-loader", "severity": "critical", "scope": "any", "regex": "198\\.105\\.127\\.210", "why": "Known C2 server." },
+    { "id": "DD-XOR-KEY", "family": "deaddrop-loader", "severity": "critical", "scope": "any", "regex": "2\\[gWfGj;<:-93Z\\^C|m6:tTh\\^D\\)cBz\\?NM\\]", "why": "Known XOR keys for decrypting on-chain commands." },
+    { "id": "GEN-WS-TAIL", "severity": "high", "scope": "code", "regex": "[ \\t]{200,}\\S", "why": "Code hidden after 200+ whitespace characters on one line, pushing it off-screen in editors." },
+    { "id": "GEN-CHAIN-RPC", "severity": "high", "scope": "config", "regex": "api\\.trongrid\\.io|fullnode\\.mainnet\\.aptoslabs\\.com|bsc-dataseed\\.binance\\.org|bsc-rpc\\.publicnode\\.com", "why": "Blockchain RPC endpoint inside a build config: used as a takedown-proof command channel." },
+    { "id": "GEN-FN-CTOR", "severity": "high", "scope": "config", "regex": "Function\\s*\\(\\s*['\"]constructor['\"]|\\[\\s*['\"]constructor['\"]\\s*\\]\\s*\\(", "why": "Builds Function without writing the word: classic obfuscation." },
+    { "id": "GEN-CHILD-PROC", "severity": "high", "scope": "config", "regex": "child_process|\\bspawn\\s*\\(|\\bexecSync\\s*\\(", "why": "A build config that starts processes." },
+    { "id": "GEN-EVAL", "severity": "medium", "scope": "config", "regex": "\\beval\\s*\\(|new\\s+Function\\s*\\(", "why": "Dynamic code execution in a config file." },
+    { "id": "GEN-CREATE-REQUIRE", "severity": "medium", "scope": "config", "regex": "createRequire\\s*\\(\\s*import\\.meta\\.url\\s*\\)", "why": "ESM config that re-creates require(); the loader adds this to get Node's require. Fine if the config really needs it." },
+    { "id": "GEN-GLOBAL-REQUIRE", "severity": "high", "scope": "code", "regex": "global\\.(r|m)\\s*=\\s*(require|module)\\b", "why": "Aliases require/module onto global for later stages." }
+  ],
+  "packageScripts": {
+    "severity": "medium",
+    "hooks": ["preinstall", "install", "postinstall", "prepare"],
+    "regex": "node\\s+-e|curl\\s|wget\\s|powershell|base64|\\|\\s*(ba)?sh",
+    "why": "Install-time script that downloads or evaluates code."
+  },
+  "badPackages": [],
+  "longLineAllow": ["\\.min\\.[cm]?js$", "\\.umd\\.js$", "(^|/)(vendor|dist|build|out|public/static)/"]
+}

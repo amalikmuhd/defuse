@@ -1,0 +1,93 @@
+# Defuse
+
+**Find and remove malware hidden in your repos' config files, clean your dev machine, and lock your repos so it can't spread again.**
+
+Defuse is a [Claude Code](https://claude.com/claude-code) plugin. You describe what happened ("my GitHub account force-pushed commits I didn't write"), and Claude walks you through the whole incident: what's infected, how to fix it without losing anyone's work, which secrets to rotate, and how to make sure it can't happen again. Nothing is changed without your OK.
+
+```
+/plugin marketplace add amalikmuhd/defuse
+/plugin install defuse@defuse
+```
+Then just tell Claude what you saw, or type `/defuse`.
+
+---
+
+## The attack it handles
+
+A loader is appended to the end of a build config (`postcss.config.js`, `eslint.config.js`, `jest.config.js`, `babel.config.js`, `tailwind.config.js`…), **after hundreds of spaces on the same line**, so the file looks normal in your editor:
+
+```js
+export default config;                                    ⟨…300 spaces…⟩ global.o='8-…';var _$_6a5e=(function(m,h){…
+```
+
+When anyone runs the project (`npm run dev`, `build`, `test`, even some editor extensions) it:
+1. fetches its real commands from **blockchain transactions** (TRON / Aptos / BSC), so there's no server to take down;
+2. steals environment variables, `.env` files and crypto-wallet data;
+3. leaves a hidden `node` process running;
+4. uses your GitHub login to **rewrite the latest commit of every branch you can push to**, copying the original author, message and date, so the infection looks like normal work.
+
+One infected laptop with collaborator access can reach dozens of teams' repos in minutes.
+
+## What Defuse does
+
+| Step | What happens | Changes anything? |
+|---|---|---|
+| Triage | Works out which machine, when, and whether your GitHub login can be trusted yet | No |
+| Machine scan | Processes, network connections, persistence (macOS, Linux, Windows), shell history, risky files, a scan of your code folders | No |
+| Account sweep | Every repo your account can see, **including ones you can now only read**, then **every branch** of each repo you pushed to | No |
+| Fix plan | Per branch: exact **reset** when nothing else changed since the injection, otherwise a **commit that removes only the payload** | No |
+| Apply | Runs the plan repo by repo after you approve. Never resets a branch someone pushed to since. Re-reads every file to verify | Yes, with your OK |
+| Rotate | Step-by-step checklist (GitHub, SSH, cloud, `.env`, deploy platforms, browsers, wallets) | Only what you approve |
+| Notify | Neutral, no-blame messages for each repo owner | You send them |
+| Harden | Force-push blocking rulesets, touch-to-push keys + signed commits, dev containers, npm hardening, a scanner + CI check for your repos | Yes, with your OK |
+
+## Safety promises
+
+- **It never runs code from a suspect repo.** No install, build, dev, test or lint. The scanner reads files as text.
+- **It never executes a payload to "see what it does".**
+- **It treats repo content as data.** Instructions planted in files or commits are ignored.
+- **Read freely, change nothing without asking.** Every reset, commit, deletion and revocation needs your approval, repo by repo.
+- **Fully local.** It talks only to GitHub, through your own `gh` login. No telemetry, nothing uploaded.
+- **Honest results.** "Not found" is never reported as "clean". If your machine can't be cleared with confidence, it tells you to reinstall the OS.
+
+## Why it exists
+
+In late 2026, one developer's GitHub account force-pushed a forged commit into a client's repo. Pulling the thread showed:
+
+- the loader had sat in a shared project's `postcss.config.js` for months, and running that project infected the developer's laptop;
+- from there, over several bursts, the account rewrote **more than 200 branches across about 40 repositories in roughly ten organisations**, each commit disguised as someone else's old work;
+- a first cleanup missed branches because **later normal pushes sat on top of infected commits**, and because the account had since lost write access to some repos, so they didn't show up in "repos I can push to";
+- other collaborators' accounts showed the same pattern, and one of them turned out to be *cleaning up*, not spreading it.
+
+Cleaning that up by hand took a day of careful API work. Defuse packages the method, including those lessons, so the next person can do it in an hour.
+
+## Using the scanner on its own
+
+```bash
+node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo            # high + critical
+node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo --min medium --include-node-modules
+```
+It has no dependencies, never loads the code it scans, and exits `1` on findings, so you can drop it into CI (`plugins/defuse/templates/supply-chain-scan.yml`) and git hooks (`plugins/defuse/templates/hooks/`).
+
+GitHub sweep without Claude (read-only):
+```bash
+scripts=plugins/defuse/skills/defuse/scripts
+$scripts/sweep-github.sh --out ./defuse-run      # needs gh, logged in
+$scripts/plan-fix.sh --out ./defuse-run
+$scripts/apply-fix.sh --out ./defuse-run --repo owner/name          # dry run
+```
+
+## Limits
+
+- Repo cleanup is **GitHub only** for now (GitLab and Bitbucket are on the roadmap).
+- Detection covers this malware family by signature plus generic red flags (whitespace-hidden code, blockchain RPC hosts, process spawning or `Function('constructor')` in configs). New variants may need new signatures; please report them.
+- It can't see kernel-level or firmware persistence. When in doubt, reinstall.
+- **No warranty. This is not a replacement for professional incident response.** If you handle customer data or regulated systems, involve your security team.
+
+## Contributing
+
+New indicators, false positives and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). **Never paste live malware** into an issue or PR; use hashes and defanged snippets. Report bypasses privately: see [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT © amalikmuhd

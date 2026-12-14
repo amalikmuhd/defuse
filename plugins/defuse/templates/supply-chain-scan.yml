@@ -1,0 +1,31 @@
+# Defuse supply-chain scan. Copy to .github/workflows/supply-chain-scan.yml
+# Needs scripts/defuse-scan.mjs and scripts/defuse-signatures.json in the repo.
+# Make "supply-chain-scan" a required status check so infected code can't be merged.
+name: Supply-chain scan
+on:
+  pull_request:
+  push:
+    branches: [main, master, develop, staging, production]
+permissions:
+  contents: read
+jobs:
+  scan:
+    name: supply-chain-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Consider pinning this action to a full commit SHA.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Plain node only: never install dependencies or run the repo's tools before scanning.
+      - name: Scan
+        run: node scripts/defuse-scan.mjs . --min high
+      - name: Fail on force-push
+        if: github.event_name == 'push' && github.event.forced
+        env:
+          REF: ${{ github.ref }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "::error::$REF was force-pushed by $ACTOR. This malware spreads by rewriting branch tips; check the new tip before anyone builds it."
+          exit 1

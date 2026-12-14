@@ -1,0 +1,15 @@
+// Defuse dev container: project code runs here, never on your host.
+// Copy to .devcontainer/devcontainer.json. Works with OrbStack, Docker Desktop or Podman + VS Code Dev Containers.
+{
+  "name": "project (isolated)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  // Only this repo is mounted. Don't add mounts for ~, ~/.ssh, ~/.aws, wallets or other repos.
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "workspaceFolder": "/workspace",
+  // Scan before installing anything; stop if the scan finds something.
+  "postCreateCommand": "node scripts/defuse-scan.mjs . --min high && npm ci --ignore-scripts",
+  // Secrets: pass per-project values here or via a secrets manager, not a .env left on the host.
+  "remoteEnv": {},
+  "runArgs": ["--cap-drop=ALL", "--security-opt=no-new-privileges"],
+  "customizations": { "vscode": { "extensions": [] } }
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Defuse pre-push hook: scan the working tree before anything leaves the machine.
+command -v node >/dev/null 2>&1 || exit 0
+node scripts/defuse-scan.mjs . --min high || { echo "defuse: push blocked. Review the findings above."; exit 1; }

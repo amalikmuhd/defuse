@@ -1,0 +1,9 @@
+# Defuse npm hardening. Copy to the repo as .npmrc.
+# Don't run package install scripts (postinstall etc.). With pnpm, allow specific packages via
+# "pnpm.onlyBuiltDependencies" in package.json.
+ignore-scripts=true
+audit=true
+fund=false
+# Also consider a minimum release age (refuse versions published in the last few days, so hijacked
+# releases get caught first). Option names differ by tool and version: check your npm/pnpm/yarn/bun
+# docs for "minimum release age" before enabling it here.

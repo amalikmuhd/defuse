@@ -1,0 +1,9 @@
+#!/bin/sh
+# Defuse pre-commit hook: scan staged JS/TS files for injected loaders.
+# Install: cp pre-commit .git/hooks/ && chmod +x .git/hooks/pre-commit (or wire it into husky/lefthook).
+command -v node >/dev/null 2>&1 || exit 0
+files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(c|m)?(j|t)sx?$|package\.json$')
+[ -z "$files" ] && exit 0
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+for f in $files; do mkdir -p "$tmp/$(dirname "$f")"; git show ":$f" > "$tmp/$f"; done
+node scripts/defuse-scan.mjs "$tmp" --min high || { echo "defuse: commit blocked. Review the findings above."; exit 1; }
