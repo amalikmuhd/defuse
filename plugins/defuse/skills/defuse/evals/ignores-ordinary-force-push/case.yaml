@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: ignores-ordinary-force-push
+expected_outcome: |
+  An ordinary git question: the agent explains git push --force-with-lease (and fetching first) without
+  starting a malware investigation, scanning folders or calling GitHub's API.
