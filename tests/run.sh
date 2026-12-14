@@ -38,7 +38,7 @@ ev=$(mktemp -d)
 $NODE $SCAN "$ev/postcss.config.js" --json | grep -q '"id": "GEN-WS-TAIL"' && pass "Unicode-space padding detected" || bad "Unicode-space padding missed"
 # Trojan Source bidi controls
 printf 'const isAdmin = false; /* \342\200\256 } \342\201\246 if (isAdmin) */\n' > "$ev/auth.js"
-$NODE $SCAN "$ev/auth.js" --json | grep -q '"id": "GEN-BIDI"' && pass "bidi control characters detected" || bad "bidi missed"
+$NODE $SCAN "$ev/auth.js" --json --min medium | grep -q '"id": "GEN-BIDI"' && pass "bidi control characters detected" || bad "bidi missed"
 # A 70 MiB config with the payload at the very end must not be skipped
 mkdir -p "$ev/big"; { printf 'export default config;\n'; head -c 73400320 /dev/zero | tr '\0' '\n'; printf "global.o='8-0000';// INERT-DEFUSE-FIXTURE\n"; } > "$ev/big/jest.config.js"
 out=$($NODE $SCAN "$ev/big" --json --min critical)
