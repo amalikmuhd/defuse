@@ -236,6 +236,10 @@ function toSarif(list) {
 const shown = findings.filter((f) => RANK[f.severity] >= MIN);
 if (opt('--sarif')) writeFileSync(opt('--sarif'), JSON.stringify(toSarif(shown), null, 2));
 
+// Signatures are dated YYYY.MM.DD[.N]. New variants appear; warn when the file is old.
+const sigDate = new Date(String(SIG.version).split('.').slice(0, 3).join('-'));
+const ageDays = Math.floor((Date.now() - sigDate) / 86400000);
+if (ageDays > 60) console.error(`defuse: signatures are ${ageDays} days old. Update: git -C ~/.defuse pull (or /plugin update in Claude Code).`);
 if (flag('--json')) {
   console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned }, null, 2));
 } else {
