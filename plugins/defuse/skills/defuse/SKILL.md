@@ -28,7 +28,7 @@ Ask (or infer from what they said):
 2. Which machine was used then, and is it the one we're on? It may already be wiped or replaced. A new machine that received files by AirDrop/backup needs a different check (Phase 2b).
 3. Is `gh` installed and logged in as the affected account? (`gh auth status`). If they haven't yet revoked GitHub tokens and sessions, do Phase 6's GitHub steps **first, from a clean device**, before trusting any login on this machine.
 
-Detect the OS (`uname`, or `$env:OS` on Windows) and read the matching persistence reference.
+Detect the OS (`uname`, or `$env:OS` on Windows) and read the matching persistence reference. On Windows, run `scan-tree.mjs` with Node directly and the `*.sh` scripts from Git Bash or WSL.
 
 ## Phase 2: Machine scan (read-only)
 

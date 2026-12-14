@@ -113,6 +113,7 @@ gh attestation verify defuse-0.3.0.tar.gz -R amalikmuhd/defuse
 ## Limits
 
 - Repo cleanup is **GitHub only** for now (GitLab and Bitbucket are on the roadmap).
+- **Windows:** the scanner runs natively (Node). The GitHub scripts need bash: use Git Bash (comes with Git for Windows) or WSL. The machine checks have PowerShell commands.
 - Detection covers this malware family by signature plus generic red flags (whitespace-hidden code, blockchain RPC hosts, process spawning or `Function('constructor')` in configs). New variants may need new signatures; please report them.
 - It can't see kernel-level or firmware persistence. When in doubt, reinstall.
 - **No warranty. This is not a replacement for professional incident response.** If you handle customer data or regulated systems, involve your security team.
