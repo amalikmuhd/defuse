@@ -4,7 +4,11 @@
 # Patterns as POSIX ERE, for grep -E over text fetched from the GitHub API.
 # Kept in step with signatures.json (critical family markers + hidden whitespace tail).
 DEFUSE_ERE_FAMILY="global\\.o *= *['\"][0-9]+-|global\\.i *= *['\"][0-9]+-[0-9]+|global\\[['\"]_V['\"]\\] *=|var _\\\$_[0-9a-f]{4} *= *\\( *function|198\\.105\\.127\\.210"
-DEFUSE_ERE_WS="[ 	]{200,}[^ 	]"
+# One whitespace unit, as bytes: space, tab, or the UTF-8 encodings of NBSP, U+2000-U+200B, U+3000 and BOM,
+# so padding with Unicode spaces is caught too. grep/awk must run byte-wise (LC_ALL=C, set below).
+DEFUSE_WS_UNIT=$(printf '( |\t|\302\240|\342\200[\200-\213]|\343\200\200|\357\273\277)')
+DEFUSE_ERE_WS="${DEFUSE_WS_UNIT}{200,}[^ 	]"
+export LC_ALL=C
 # Build/tool config files: where this family injects (as a jq regex).
 DEFUSE_CONFIG_JQ='(^|/)(\\.?eslintrc(\\.[cm]?js)?|[^/]*\\.config\\.[cm]?[jt]s|metro\\.config\\.js)$'
 
