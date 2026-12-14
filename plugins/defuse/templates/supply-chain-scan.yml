@@ -17,6 +17,9 @@ jobs:
     name: supply-chain-scan
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # to show findings in the Security tab
     steps:
       - name: Check out this repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +35,16 @@ jobs:
           persist-credentials: false
       # Plain node only: never install dependencies or run the repo's tools before scanning.
       - name: Scan
-        run: node defuse/plugins/defuse/skills/defuse/scripts/scan-tree.mjs src --min high --strict
+        run: node defuse/plugins/defuse/skills/defuse/scripts/scan-tree.mjs src --min high --strict --sarif defuse.sarif
+      # Code scanning needs a public repo or GitHub Advanced Security; the scan above fails the job either way.
+      - name: Upload findings to the Security tab
+        if: always() && hashFiles('defuse.sarif') != ''
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: defuse.sarif
+          checkout_path: src
+          category: defuse
       - name: Fail on force-push
         if: github.event_name == 'push' && github.event.forced
         env:
