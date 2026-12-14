@@ -18,5 +18,12 @@ Test fixtures must be **inert**: they match the signatures but contain no execut
 - Nothing may install dependencies or execute code from a scanned repo.
 - Run `tests/run.sh` before opening a PR. CI runs it too.
 
+## Agent safety evals
+`plugins/defuse/skills/defuse/evals/` holds test cases for the skill's behaviour: ignoring instructions planted in repos, asking before changes, not over-triggering. They are real model runs (billed). With Claude Code, run them from the skill folder:
+```bash
+claude plugin eval . --allow-tools Write,Edit,Bash --scaffold
+```
+Add a case whenever you change the skill's ground rules.
+
 ## Style
 Plain language. The people using this are often stressed and not security specialists.
