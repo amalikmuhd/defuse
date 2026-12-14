@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a detection bypass or security issue (private)
+    url: https://github.com/amalikmuhd/defuse/security/advisories/new
+    about: Variants the scanner misses, or ways to make Defuse change things without approval. Please don't open a public issue.
