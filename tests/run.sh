@@ -66,6 +66,11 @@ $NODE $SCAN "$gh_tmp" --min critical >/dev/null; [ $? -eq 0 ] && pass "working t
 $NODE $SCAN "$gh_tmp" --git-history --json --min critical | grep -q '"id": "DD-GLOBAL-O"' && pass "payload only in a stash is found with --git-history" || bad "history mode missed stashed payload"
 rm -rf "$gh_tmp"
 
+echo "scanner: SARIF"
+sf=$(mktemp); $NODE $SCAN tests/fixtures/infected --sarif "$sf" >/dev/null
+grep -q '"version": "2.1.0"' "$sf" && grep -q '"ruleId": "DD-GLOBAL-O"' "$sf" && grep -q '"startLine"' "$sf" && pass "SARIF 2.1.0 with rule ids and lines" || bad "SARIF output"
+rm -f "$sf"
+
 echo "shell scripts: syntax"
 for s in plugins/defuse/skills/defuse/scripts/*.sh plugins/defuse/templates/hooks/*; do
   [ -f "$s" ] || continue
