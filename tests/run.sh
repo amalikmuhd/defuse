@@ -2,7 +2,7 @@
 # Defuse self-tests. Fixtures are inert: they match the signatures but contain no executable logic.
 # NODE can point at any Node runtime (default: node).
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 NODE=${NODE:-node}
 SCAN=plugins/defuse/skills/defuse/scripts/scan-tree.mjs
 fail=0
@@ -57,6 +57,20 @@ printf '{"version":"x","configFile":"x","patterns":[]}' > "$ev/empty-sigs.json"
 $NODE $SCAN tests/fixtures/infected --signatures "$ev/empty-sigs.json" >/dev/null 2>&1; [ $? -eq 2 ] && pass "signatures without family patterns refused" || bad "empty signatures accepted"
 rm -rf "$ev"
 
+echo "scanner: git history mode"
+gh_tmp=$(mktemp -d)
+( cd "$gh_tmp" && git init -q && git config user.email t@example.com && git config user.name t \
+  && printf 'export default {};\n' > postcss.config.mjs && git add . && git commit -qm clean \
+  && cp "$OLDPWD/tests/fixtures/infected/postcss.config.mjs" . && git stash -q )
+$NODE $SCAN "$gh_tmp" --min critical >/dev/null; [ $? -eq 0 ] && pass "working tree is clean after stash" || bad "working tree not clean"
+$NODE $SCAN "$gh_tmp" --git-history --json --min critical | grep -q '"id": "DD-GLOBAL-O"' && pass "payload only in a stash is found with --git-history" || bad "history mode missed stashed payload"
+rm -rf "$gh_tmp"
+
+echo "scanner: SARIF"
+sf=$(mktemp); $NODE $SCAN tests/fixtures/infected --sarif "$sf" >/dev/null
+grep -q '"version": "2.1.0"' "$sf" && grep -q '"ruleId": "DD-GLOBAL-O"' "$sf" && grep -q '"startLine"' "$sf" && pass "SARIF 2.1.0 with rule ids and lines" || bad "SARIF output"
+rm -f "$sf"
+
 echo "shell scripts: syntax"
 for s in plugins/defuse/skills/defuse/scripts/*.sh plugins/defuse/templates/hooks/*; do
   [ -f "$s" ] || continue
@@ -72,7 +86,8 @@ echo "integrations: point at the real playbook"
 target="plugins/defuse/skills/defuse/SKILL.md"
 [ -f "$target" ] && pass "$target exists" || bad "$target missing"
 for f in integrations/cursor/defuse.mdc integrations/agents/AGENTS.defuse.md; do
-  [ -f "$f" ] && grep -q "~/.defuse/$target" "$f" && pass "$f -> ~/.defuse/$target" || bad "$f missing or wrong path"
+  # shellcheck disable=SC2088 # a literal "~/.defuse" path is what the files must contain
+  [ -f "$f" ] && grep -qF "~/.defuse/$target" "$f" && pass "$f -> ~/.defuse/$target" || bad "$f missing or wrong path"
 done
 head -1 integrations/cursor/defuse.mdc | grep -qx -- '---' && grep -q '^alwaysApply: false' integrations/cursor/defuse.mdc && pass "cursor rule frontmatter" || bad "cursor rule frontmatter"
 

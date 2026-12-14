@@ -1,0 +1,10 @@
+# Keeps the SHA-pinned GitHub Actions up to date (Defuse has no package dependencies).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/plugins/defuse/templates"]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

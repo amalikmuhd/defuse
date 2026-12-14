@@ -49,7 +49,7 @@ verify() { # repo branch files -> prints verified-clean | STILL-INFECTED
   echo verified-clean
 }
 
-while IFS=$'\t' read -r repo branch head clean action files push when who; do
+while IFS=$'\t' read -r repo branch head clean action files _push _when _who; do
   [ -n "$ONLY_REPO" ] && [ "$repo" != "$ONLY_REPO" ] && continue
   [ -n "$ONLY_BRANCH" ] && [ "$branch" != "$ONLY_BRANCH" ] && continue
   [ "$action" = SKIP ] && { echo "SKIP    $repo $branch (analysis branch: left alone)"; continue; }

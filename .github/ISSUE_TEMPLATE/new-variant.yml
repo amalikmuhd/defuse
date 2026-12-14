@@ -1,0 +1,25 @@
+name: New variant (defanged)
+description: A version of this malware that Defuse detects only partly. Use the private report if it evades detection entirely.
+labels: [signatures]
+body:
+  - type: markdown
+    attributes:
+      value: "**Never paste live malware.** Share hashes, marker strings, and excerpts with the executable parts removed."
+  - type: input
+    id: file
+    attributes: { label: Which file was infected?, placeholder: "e.g. tailwind.config.js" }
+    validations: { required: true }
+  - type: textarea
+    id: markers
+    attributes: { label: Markers (defanged), description: "Distinctive strings, e.g. global ids, variable names, domains/IPs written as 1.2.3[.]4", render: text }
+    validations: { required: true }
+  - type: input
+    id: sha256
+    attributes: { label: SHA-256 of the infected file }
+  - type: textarea
+    id: scan
+    attributes: { label: Defuse output, description: "Output of scan-tree.mjs --min medium on the file", render: text }
+  - type: input
+    id: sigver
+    attributes: { label: Signatures version, placeholder: "from signatures.json → version" }
+    validations: { required: true }

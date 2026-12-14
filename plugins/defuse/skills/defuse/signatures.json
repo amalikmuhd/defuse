@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.14",
+  "version": "2026.12.14.2",
   "notes": "Patterns are JavaScript regular expressions (as strings). 'scope': 'config' applies only to build/tool config files, 'code' to any scanned JS/TS file, 'any' to every scanned file. Severity: critical = known malware family or C2; high = strong injection signal; medium = suspicious, needs a human look.",
   "configFile": "(^|/)(\\.?eslintrc(\\.[cm]?js)?|[^/]*\\.config\\.[cm]?[jt]s|babel\\.config\\.json|metro\\.config\\.js|app\\.config\\.[jt]s)$",
   "families": [

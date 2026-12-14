@@ -1,0 +1,21 @@
+name: Bug
+description: Something in Defuse's scripts, skill or templates doesn't work.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, and what did you expect? }
+    validations: { required: true }
+  - type: input
+    id: cmd
+    attributes: { label: Command or prompt, placeholder: "e.g. sweep-github.sh --out run" }
+  - type: dropdown
+    id: os
+    attributes: { label: OS, options: [macOS, Linux, Windows (Git Bash), Windows (WSL), Other] }
+    validations: { required: true }
+  - type: dropdown
+    id: tool
+    attributes: { label: Used through, options: [Claude Code plugin, Cursor, AGENTS.md tool, Scripts directly] }
+  - type: input
+    id: version
+    attributes: { label: Defuse version, placeholder: "plugin.json → version" }

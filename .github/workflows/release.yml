@@ -1,0 +1,46 @@
+# On a version tag: run the tests, build a source tarball with checksums, attest its provenance
+# (Sigstore, verifiable with `gh attestation verify`), and publish a GitHub Release.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: bash tests/run.sh
+      - name: Check versions match the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugins/defuse/.claude-plugin/plugin.json)
+          [ "v$v" = "$TAG" ] || { echo "::error::plugin.json says $v, tag is $TAG"; exit 1; }
+          grep -q "^## $v " CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $v"; exit 1; }
+      - name: Build tarball and checksums
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git archive --format=tar.gz --prefix="defuse-${TAG#v}/" -o "defuse-${TAG#v}.tar.gz" "$TAG"
+          sha256sum "defuse-${TAG#v}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "defuse-*.tar.gz"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v v="${TAG#v}" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Defuse ${TAG#v}" --notes-file notes.md \
+            "defuse-${TAG#v}.tar.gz" SHA256SUMS

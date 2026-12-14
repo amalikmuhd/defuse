@@ -1,0 +1,19 @@
+name: False positive
+description: Defuse flagged a file that is not malicious.
+labels: [false-positive]
+body:
+  - type: input
+    id: rule
+    attributes: { label: Rule id, placeholder: "e.g. GEN-WS-TAIL" }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: What is the file and why is it legitimate?, description: "e.g. a vendored minified library at vendor/x.min.js" }
+    validations: { required: true }
+  - type: textarea
+    id: excerpt
+    attributes: { label: Defuse output, render: text }
+    validations: { required: true }
+  - type: input
+    id: sigver
+    attributes: { label: Signatures version }
