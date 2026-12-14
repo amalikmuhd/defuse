@@ -6,28 +6,29 @@
 # of each touched repo, not just branches whose head is a force-push, because later normal
 # pushes hide infected commits underneath.
 #
-# Usage: sweep-github.sh --out DIR [--user LOGIN] [--period year|quarter|month] [--repos FILE] [--all-repos]
+# Usage: sweep-github.sh --out DIR [--user LOGIN] [--period year|quarter|month] [--repos FILE] [--all-repos] [--jobs N]
 #   --out DIR     working dir (resumable: re-run to continue after an interruption)
 #   --user LOGIN  whose pushes to trace (default: the logged-in gh user)
 #   --repos FILE  scan only these owner/name repos (one per line)
 #   --all-repos   scan every visible repo, not only ones the account pushed to
+#   --jobs N      repos scanned in parallel (default 4; 1 = sequential)
 #
 # Writes in DIR: repos.tsv, activity.tsv, targets.txt, hits.tsv (repo, branch, head sha, files),
 #                others.tsv (other accounts that force-pushed to the same repos).
 set -u
 . "$(dirname "$0")/lib.sh"
 
-OUT=""; USER_LOGIN=""; PERIOD=year; REPOS_FILE=""; ALL=0
+OUT=""; USER_LOGIN=""; PERIOD=year; REPOS_FILE=""; ALL=0; JOBS=4
 while [ $# -gt 0 ]; do
   case $1 in
     --out) OUT=$2; shift 2;; --user) USER_LOGIN=$2; shift 2;; --period) PERIOD=$2; shift 2;;
-    --repos) REPOS_FILE=$2; shift 2;; --all-repos) ALL=1; shift;;
+    --repos) REPOS_FILE=$2; shift 2;; --all-repos) ALL=1; shift;; --jobs) JOBS=$2; shift 2;;
     -h|--help) sed -n '2,20p' "$0"; exit 0;; *) die "unknown option $1";;
   esac
 done
 [ -n "$OUT" ] || die "--out DIR is required"
 need
-mkdir -p "$OUT/blobcache" "$OUT/done"
+mkdir -p "$OUT/blobcache" "$OUT/commitcache" "$OUT/hits.d" "$OUT/done"
 [ -n "$USER_LOGIN" ] || USER_LOGIN=$(ghx user -q .login) || die "cannot read gh user"
 note "tracing pushes by '$USER_LOGIN' over the last $PERIOD"
 
@@ -59,23 +60,32 @@ note "$(grep -c . "$OUT/activity.tsv" || true) pushes by $USER_LOGIN, $(awk -F'\
 if [ $ALL -eq 1 ]; then cut -f1 "$OUT/repos.tsv"; else cut -f1 "$OUT/activity.tsv"; fi | sort -u > "$OUT/targets.txt"
 note "$(wc -l < "$OUT/targets.txt" | tr -d ' ') repos to scan branch by branch"
 
-# 4. Scan every branch of every target. Resumable per repo.
-touch "$OUT/hits.tsv"
-while read -r r; do
+# 4. Scan every branch of every target, several repos at once. Resumable per repo.
+# Verdicts are cached by blob SHA and by commit SHA (many branches share a head commit).
+scan_repo() { # repo
+  local r=$1 key n=0 h=0 b sha files
   key=$(echo "$r" | tr '/' '_')
-  [ -f "$OUT/done/$key" ] && continue
-  n=0; h=0
+  : > "$OUT/hits.d/$key.tsv"
   while IFS=$'\t' read -r b sha; do
     [ -n "$sha" ] || continue
     n=$((n+1))
-    files=$(infected_files "$r" "$sha" "$OUT/blobcache")
-    if [ -n "$files" ]; then printf '%s\t%s\t%s\t%s\n' "$r" "$b" "$sha" "$files" >> "$OUT/hits.tsv"; h=$((h+1)); fi
+    if [ -f "$OUT/commitcache/$sha" ]; then files=$(cat "$OUT/commitcache/$sha")
+    else files=$(infected_files "$r" "$sha" "$OUT/blobcache"); printf '%s' "$files" > "$OUT/commitcache/$sha"; fi
+    if [ -n "$files" ]; then printf '%s\t%s\t%s\t%s\n' "$r" "$b" "$sha" "$files" >> "$OUT/hits.d/$key.tsv"; h=$((h+1)); fi
   done <<EOF
 $(ghx "repos/$r/branches?per_page=100" --paginate -q '.[] | [.name, .commit.sha] | @tsv')
 EOF
   printf '%-60s %4d branches  %d infected\n' "$r" "$n" "$h" >&2
   touch "$OUT/done/$key"
+}
+
+while read -r r; do
+  [ -f "$OUT/done/$(echo "$r" | tr '/' '_')" ] && continue
+  while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 0.3; done
+  scan_repo "$r" &
 done < "$OUT/targets.txt"
+wait
+sort "$OUT"/hits.d/*.tsv 2>/dev/null | grep . > "$OUT/hits.tsv"
 
 total=$(grep -c . "$OUT/hits.tsv" || true)
 echo "SWEEP DONE: $total infected branch(es) in $(cut -f1 "$OUT/hits.tsv" | sort -u | grep -c . || true) repo(s). Details: $OUT/hits.tsv"
