@@ -27,3 +27,18 @@ jobs:
           persist-credentials: false
       - name: ShellCheck
         run: shellcheck -S warning plugins/defuse/skills/defuse/scripts/*.sh plugins/defuse/templates/hooks/* tests/*.sh
+  windows-scanner:
+    # The GitHub scripts need bash (Git Bash or WSL on Windows); the scanner is plain Node and must work natively.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scanner on Windows
+        shell: pwsh
+        run: |
+          node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/infected --min medium
+          if ($LASTEXITCODE -ne 1) { throw "expected findings (exit 1), got $LASTEXITCODE" }
+          node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/clean --min medium
+          if ($LASTEXITCODE -ne 0) { throw "expected clean (exit 0), got $LASTEXITCODE" }
+          $global:LASTEXITCODE = 0
