@@ -40,7 +40,8 @@ Use `../../../templates/devcontainer.json` (OrbStack/Docker Desktop/Podman + VS 
 Copy `../../../templates/npmrc` to the repo as `.npmrc` (or the container's home). Install scripts stay off unless a package is explicitly allowed.
 
 ## 5. Scanner in every repo (via PR)
-Add `scripts/defuse-scan.mjs` (copy of `scripts/scan-tree.mjs`), `scripts/defuse-signatures.json`, `.github/workflows/supply-chain-scan.yml` and the hooks in `templates/hooks/`. Make `supply-chain-scan` a required status check where the plan allows.
+- **CI:** add `../../../templates/supply-chain-scan.yml` as `.github/workflows/supply-chain-scan.yml`. Replace `__DEFUSE_COMMIT__` with the commit SHA of the Defuse release in use (`gh api repos/amalikmuhd/defuse/commits/<tag> -q .sha`). CI then runs a scanner the pull request can't modify. Make `supply-chain-scan` a required status check where the plan allows.
+- **Local hooks (optional):** copy `scripts/scan-tree.mjs` to `scripts/defuse-scan.mjs` and `signatures.json` to `scripts/defuse-signatures.json`, then install `templates/hooks/` (or wire them into husky/lefthook). Hooks are a convenience; CI is the control.
 
 ## 6. Outbound firewall
 macOS LuLu, Linux OpenSnitch, Windows: `New-NetFirewallRule -DisplayName "Block C2" -Direction Outbound -RemoteAddress 198.105.127.210 -Action Block`. Alert on `node` reaching the blockchain RPC hosts in `ioc.md`.
