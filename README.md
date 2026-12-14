@@ -118,6 +118,14 @@ gh attestation verify defuse-0.3.0.tar.gz -R amalikmuhd/defuse
 - It can't see kernel-level or firmware persistence. When in doubt, reinstall.
 - **No warranty. This is not a replacement for professional incident response.** If you handle customer data or regulated systems, involve your security team.
 
+## Roadmap
+
+- GitLab and Bitbucket sweeps
+- A PowerShell version of the GitHub scripts
+- YARA rules exported from `signatures.json`
+- Opt-in lookup of lockfiles against the OSV malware database
+- A signatures feed that updates without a new release
+
 ## Contributing
 
 New indicators, false positives and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). **Never paste live malware** into an issue or PR; use hashes and defanged snippets. Report bypasses privately: see [SECURITY.md](SECURITY.md).
