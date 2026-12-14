@@ -17,6 +17,8 @@ jobs:
           persist-credentials: false
       - name: Self-tests (scanner, script syntax, JSON)
         run: bash tests/run.sh
+      - name: Benchmark
+        run: bash tests/bench.sh
   shellcheck:
     runs-on: ubuntu-latest
     steps:
