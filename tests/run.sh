@@ -71,6 +71,22 @@ sf=$(mktemp); $NODE $SCAN tests/fixtures/infected --sarif "$sf" >/dev/null
 grep -q '"version": "2.1.0"' "$sf" && grep -q '"ruleId": "DD-GLOBAL-O"' "$sf" && grep -q '"startLine"' "$sf" && pass "SARIF 2.1.0 with rule ids and lines" || bad "SARIF output"
 rm -f "$sf"
 
+echo "machine check (read-only)"
+MC=plugins/defuse/skills/defuse/scripts/machine-check.sh
+mc=$(bash "$MC" 2>/dev/null); [ $? -eq 0 ] && pass "machine-check.sh exits 0" || bad "machine-check.sh failed"
+for k in os arch ram_gb key_store disk_encryption firewall remote_login admin_user backup containers node_supported npm_ignore_scripts commit_signing ssh_key gh_broad_scopes env_files; do
+  grep -q "^$k=" <<<"$mc" && pass "reports $k" || bad "missing $k"
+done
+grep -qE 'ghp_|gho_|github_pat_|-----BEGIN|AKIA[0-9A-Z]{12}' <<<"$mc" && bad "machine-check printed something secret-looking" || pass "no secrets in output"
+keys=$(cut -d= -f1 <<<"$mc")
+psk=$(grep -oE '(^|[;{] *)kv [a-z_]+' plugins/defuse/skills/defuse/scripts/machine-check.ps1 | grep -oE '[a-z_]+$' | sort -u)
+[ "$(sort -u <<<"$keys")" = "$psk" ] && pass "Windows check reports the same keys" || bad "machine-check.ps1 keys differ"
+unknown_refs=""
+for k in $(awk -F'|' '/^\| [a-z]/ {print $3}' plugins/defuse/skills/defuse/references/recommendations.md | grep -oE '`[a-z_]+(=|`| )' | tr -d '`= ' | grep -vxE 'none|unknown|default|on|off|yes|no' | sort -u); do
+  grep -qx "$k" <<<"$keys" || unknown_refs="$unknown_refs $k"
+done
+[ -z "$unknown_refs" ] && pass "every rule condition uses a real fact key" || bad "rules use unknown keys:$unknown_refs"
+
 echo "shell scripts: syntax"
 for s in plugins/defuse/skills/defuse/scripts/*.sh plugins/defuse/templates/hooks/*; do
   [ -f "$s" ] || continue
