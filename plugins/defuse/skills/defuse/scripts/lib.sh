@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for Defuse's GitHub scripts. Source it; don't run it.
 # Compatible with bash 3.2 (macOS default): no associative arrays, no mapfile.
 
