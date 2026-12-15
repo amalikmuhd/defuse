@@ -37,7 +37,7 @@ jobs:
       - name: Scanner on Windows
         shell: pwsh
         run: |
-          node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/infected --min medium
+          node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/infected --min medium --scan-samples
           if ($LASTEXITCODE -ne 1) { throw "expected findings (exit 1), got $LASTEXITCODE" }
           node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/clean --min medium
           if ($LASTEXITCODE -ne 0) { throw "expected clean (exit 0), got $LASTEXITCODE" }

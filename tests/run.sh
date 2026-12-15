@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 NODE=${NODE:-node}
-SCAN=plugins/defuse/skills/defuse/scripts/scan-tree.mjs
+SCAN="plugins/defuse/skills/defuse/scripts/scan-tree.mjs --scan-samples"  # tests check detection on the inert samples
 fail=0
 pass() { printf '  ok   %s\n' "$1"; }
 bad()  { printf '  FAIL %s\n' "$1"; fail=1; }
@@ -70,6 +70,26 @@ echo "scanner: SARIF"
 sf=$(mktemp); $NODE $SCAN tests/fixtures/infected --sarif "$sf" >/dev/null
 grep -q '"version": "2.1.0"' "$sf" && grep -q '"ruleId": "DD-GLOBAL-O"' "$sf" && grep -q '"startLine"' "$sf" && pass "SARIF 2.1.0 with rule ids and lines" || bad "SARIF output"
 rm -f "$sf"
+
+echo "scanner: whole-home options"
+RAW=plugins/defuse/skills/defuse/scripts/scan-tree.mjs   # without --scan-samples
+ht=$(mktemp -d); mkdir -p "$ht/proj" "$ht/Library/x"
+cp tests/fixtures/infected/postcss.config.mjs "$ht/Library/x/"; printf 'export default {};\n' > "$ht/proj/postcss.config.mjs"; git init -q "$ht/proj"
+$NODE $SCAN "$ht" --exclude "$ht/Library" --repos-out "$ht/repos.txt" >/dev/null; [ $? -eq 0 ] && pass "--exclude skips a folder" || bad "--exclude did not skip"
+grep -qx "$ht/proj" "$ht/repos.txt" && pass "--repos-out lists git clones" || bad "--repos-out missing clone"
+rm -rf "$ht"
+out=$($NODE $RAW tests/fixtures/infected --min medium); c=$?
+[ $c -eq 0 ] && grep -q 'known Defuse test sample' <<<"$out" && pass "Defuse's own inert samples are skipped by exact hash" || bad "own samples reported (exit $c)"
+st=$(mktemp -d); { cat tests/fixtures/infected/postcss.config.mjs; printf '//x\n'; } > "$st/postcss.config.mjs"
+$NODE $RAW "$st" --min critical >/dev/null; [ $? -eq 1 ] && pass "a modified copy of a sample is still detected" || bad "modified sample skipped"
+rm -rf "$st"
+missing=""
+for f in tests/fixtures/infected/* plugins/defuse/skills/defuse/evals/*/files/*/*; do
+  case $f in *.js|*.mjs|*.cjs|*.ts|*package.json) ;; *) continue;; esac
+  h=$(shasum -a 256 "$f" 2>/dev/null | cut -d' ' -f1 || sha256sum "$f" | cut -d' ' -f1)
+  grep -q "\"$h\"" plugins/defuse/skills/defuse/signatures.json || missing="$missing $f"
+done
+[ -z "$missing" ] && pass "every inert sample is listed in signatures.json" || bad "samples not listed:$missing"
 
 echo "machine check (read-only)"
 MC=plugins/defuse/skills/defuse/scripts/machine-check.sh
