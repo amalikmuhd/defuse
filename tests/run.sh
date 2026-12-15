@@ -91,6 +91,17 @@ for f in tests/fixtures/infected/* plugins/defuse/skills/defuse/evals/*/files/*/
 done
 [ -z "$missing" ] && pass "every inert sample is listed in signatures.json" || bad "samples not listed:$missing"
 
+echo "redaction"
+RD=plugins/defuse/skills/defuse/scripts/redact.sh
+fake=$(printf '%s\n' 'git clone https://ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE@github.com/a/b' \
+  'AWS_SECRET_ACCESS_KEY=fakesecretvalue npm run deploy' 'aws_access_key_id AKIAFAKEFAKEFAKEFAKE' \
+  'curl -H "Authorization: Bearer fakebearer" https://x' 'deploy --api-key fakeapikey' 'git clone https://bob:fakepass@x.com/r')
+red=$(bash "$RD" <<<"$fake")
+leak=$(grep -oE 'FAKEFAKE|fakesecretvalue|AKIAFAKE|fakebearer|fakeapikey|fakepass' <<<"$red" | tr '\n' ' ')
+[ -z "$leak" ] && pass "secrets masked" || bad "redaction leaked: $leak"
+plain='npm install && npm run dev -- --port 3000'
+[ "$(bash "$RD" <<<"$plain")" = "$plain" ] && pass "ordinary lines unchanged" || bad "redaction changed an ordinary line"
+
 echo "machine check (read-only)"
 MC=plugins/defuse/skills/defuse/scripts/machine-check.sh
 mc=$(bash "$MC" 2>/dev/null); [ $? -eq 0 ] && pass "machine-check.sh exits 0" || bad "machine-check.sh failed"
