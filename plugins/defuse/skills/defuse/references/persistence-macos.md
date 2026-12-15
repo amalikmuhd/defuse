@@ -1,11 +1,11 @@
 # macOS: read-only checks
 
-Set `SINCE` to a date before the suspected infection (for example `2026-05-01`). Nothing here changes the system.
+Set `SINCE` to a date before the suspected infection (for example `2026-05-01`). Nothing here changes the system. Commands that can show tokens (process command lines, shell history) are piped through `scripts/redact.sh`; keep it that way.
 
 ## Processes and network
 ```bash
-ps -axo pid,ppid,user,lstart,command | grep -Ei 'node|bun|deno|python|osascript' | grep -v grep
-ps -axo pid,command | grep -E "_V=|global\\.[io]=|node -e" | grep -v grep
+ps -axo pid,ppid,user,lstart,command | grep -Ei 'node|bun|deno|python|osascript' | grep -v grep | scripts/redact.sh
+ps -axo pid,command | grep -E "_V=|global\\.[io]=|node -e" | grep -v grep | scripts/redact.sh
 lsof -nP -iTCP -sTCP:ESTABLISHED | grep -Ei 'node|bun|python'
 lsof -nP -i | grep -E '198\.105\.127\.210'
 ```
@@ -25,7 +25,7 @@ find ~/Library/Application\ Support -maxdepth 1 -newermt "$SINCE"
 
 ## How it got in
 ```bash
-cat ~/.zsh_history ~/.bash_history 2>/dev/null | grep -nE 'npm (i|install|run)|pnpm|yarn|bun (i|install|run)|git clone' | tail -50
+cat ~/.zsh_history ~/.bash_history 2>/dev/null | grep -nE 'npm (i|install|run)|pnpm|yarn|bun (i|install|run)|git clone' | tail -50 | scripts/redact.sh
 ls -la "$(npm root -g 2>/dev/null)" 2>/dev/null
 ls -lt ~/.vscode/extensions ~/.cursor/extensions 2>/dev/null | head -30
 ```
