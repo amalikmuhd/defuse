@@ -12,6 +12,8 @@ Defuse is a [Claude Code](https://claude.com/claude-code) plugin. You describe w
 ```
 Then just tell Claude what you saw, or type `/defuse`.
 
+**Just one project?** Run `/defuse` inside the project folder (or `/defuse path/to/project`, or `/defuse owner/repo`), or ask "is this repo safe to run?". Defuse then checks only that project: its files, its git history and every branch of its GitHub repo. It leaves your machine and account alone, unless the project's code was already run.
+
 ---
 
 ## Cursor, Codex, Copilot and other AI coding tools
@@ -96,6 +98,7 @@ GitHub sweep without Claude (read-only):
 ```bash
 scripts=plugins/defuse/skills/defuse/scripts
 $scripts/sweep-github.sh --out ./defuse-run      # needs gh, logged in
+$scripts/sweep-github.sh --out ./one-repo --repo owner/name   # just one project, every branch
 $scripts/plan-fix.sh --out ./defuse-run
 $scripts/apply-fix.sh --out ./defuse-run --repo owner/name          # dry run
 ```
