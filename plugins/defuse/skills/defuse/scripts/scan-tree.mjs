@@ -4,6 +4,10 @@
 //
 // Usage: node scan-tree.mjs [dir ...] [--json] [--sarif out.sarif] [--git-history] [--signatures path]
 //                            [--include-node-modules] [--min high|medium|critical] [--strict]
+//                            [--exclude DIR]... [--repos-out FILE]
+// --exclude:     skip this folder (repeatable), e.g. scanning a whole home: ~ --exclude ~/Library --exclude ~/.Trash
+// --scan-samples: also report Defuse's own inert test samples (skipped by default by exact SHA-256)
+// --repos-out:   write the path of every git clone found during the walk, one per line (for a --git-history pass)
 // --git-history: each dir is a git repo; scan every file version reachable from any branch, tag, stash or reflog
 //                entry (read from the object database, nothing is checked out).
 // Exit code: 0 = nothing at or above --min (default: high), 1 = findings (or, with --strict, files it could not fully read),
@@ -13,6 +17,7 @@
 
 import { readdirSync, readFileSync, writeFileSync, statSync, existsSync, lstatSync, openSync, readSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join, relative, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +25,8 @@ const SELF = fileURLToPath(import.meta.url);
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
-const VALUE_FLAGS = ['--signatures', '--min', '--sarif'];
+const VALUE_FLAGS = ['--signatures', '--min', '--sarif', '--exclude', '--repos-out'];
+const optAll = (n) => args.flatMap((a, i) => (a === n && args[i + 1] ? [args[i + 1]] : []));
 const roots = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]));
 if (roots.length === 0) roots.push('.');
 
@@ -57,6 +63,18 @@ const started = Date.now();
 const unscanned = []; // { file, reason }
 let filesScanned = 0;
 const SKIP_SELF = new Set([resolve(SELF), resolve(sigFile)]);
+const EXCLUDE = new Set(optAll('--exclude').map((d) => resolve(d)));
+const reposOut = opt('--repos-out', null);
+const gitRoots = [];
+// Defuse's own inert test samples, identified by exact SHA-256 only (a path or marker could be faked; an exact copy of
+// an inert file is inert). They are listed separately and never counted as findings.
+const INERT = new Set(flag('--scan-samples') ? [] : SIG.inertSamples || []);
+const samples = [];
+const isSample = (buf, label) => {
+  if (!INERT.size || !INERT.has(createHash('sha256').update(buf).digest('hex'))) return false;
+  samples.push(label);
+  return true;
+};
 
 // Spaces, tabs and the Unicode spaces an attacker could pad with instead (NBSP, en/em spaces, zero-width, ideographic, BOM).
 const WS = '[ \\t\\u00A0\\u2000-\\u200B\\u3000\\uFEFF]';
@@ -106,10 +124,11 @@ function scanFile(abs, rel) {
     scanText(parts[1], posix, null);
     return;
   }
-  let text;
-  try { text = readFileSync(abs, 'utf8'); } catch (e) { unscanned.push({ file: posix, reason: `cannot read (${e.code})` }); return; }
+  let buf;
+  try { buf = readFileSync(abs); } catch (e) { unscanned.push({ file: posix, reason: `cannot read (${e.code})` }); return; }
   filesScanned++;
-  scanText(text, posix, 0);
+  if (isSample(buf, posix)) return;
+  scanText(buf.toString('utf8'), posix, 0);
 }
 
 // lineBase: offset for line numbers, or null when the text is a fragment whose line numbers are unknown.
@@ -179,6 +198,7 @@ function scanHistory(repo) {
     const label = `${paths.get(sha)}@${sha.slice(0, 12)}`;
     if (len > FULL_BYTES) { unscanned.push({ file: label, reason: 'larger than 64 MiB (history mode reads whole blobs only)' }); continue; }
     filesScanned++;
+    if (isSample(body, label)) continue;
     const before = findings.length;
     scanText(body.toString('utf8'), paths.get(sha), 0);
     for (let i = before; i < findings.length; i++) {
@@ -195,7 +215,8 @@ function walk(dir, root) {
     const abs = join(dir, e.name);
     if (e.isSymbolicLink()) continue; // never follow links out of the tree
     if (e.isDirectory()) {
-      if (SKIP_DIRS.has(e.name)) continue;
+      if (e.name === '.git') { gitRoots.push(dir); continue; }
+      if (SKIP_DIRS.has(e.name) || EXCLUDE.has(abs)) continue;
       if (e.name === 'node_modules' && !withNM) continue;
       walk(abs, root);
     } else if (e.isFile()) {
@@ -238,13 +259,14 @@ function toSarif(list) {
 
 const shown = findings.filter((f) => RANK[f.severity] >= MIN);
 if (opt('--sarif')) writeFileSync(opt('--sarif'), JSON.stringify(toSarif(shown), null, 2));
+if (reposOut) writeFileSync(reposOut, gitRoots.map((d) => d + '\n').join(''));
 
 // Signatures are dated YYYY.MM.DD[.N]. New variants appear; warn when the file is old.
 const sigDate = new Date(String(SIG.version).split('.').slice(0, 3).join('-'));
 const ageDays = Math.floor((Date.now() - sigDate) / 86400000);
 if (ageDays > 60) console.error(`defuse: signatures are ${ageDays} days old. Update: git -C ~/.defuse pull (or /plugin update in Claude Code).`);
 if (flag('--json')) {
-  console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned }, null, 2));
+  console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned, inertSamples: samples }, null, 2));
 } else {
   console.log(`defuse scan · signatures ${SIG.version} · ${filesScanned} code/package files scanned in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   if (unscanned.length) {
@@ -252,6 +274,7 @@ if (flag('--json')) {
     for (const u of unscanned.slice(0, 20)) console.log(`  UNSCANNED ${u.file}: ${u.reason}`);
     if (unscanned.length > 20) console.log(`  … and ${unscanned.length - 20} more (see --json)`);
   }
+  if (samples.length) console.log(`\nSkipped ${samples.length} known Defuse test sample(s) (inert, exact SHA-256 match), e.g. ${samples[0]}`);
   if (shown.length === 0) {
     console.log('No findings at or above the chosen severity. (Not found ≠ proven clean: see the report.)');
   } else {

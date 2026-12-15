@@ -1,13 +1,13 @@
 # Windows: read-only checks (PowerShell)
 
-Set `$since = Get-Date '2026-05-01'`. Nothing here changes the system.
+Set `$since = Get-Date '2026-05-01'`. Nothing here changes the system. Commands that can show tokens (process command lines, history) are piped through `scripts/redact.ps1`; keep it that way.
 
 ## Processes and network
 ```powershell
 Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'node|bun|python' } |
-  Select-Object ProcessId, ParentProcessId, CreationDate, CommandLine | Format-List
+  Select-Object ProcessId, ParentProcessId, CreationDate, CommandLine | Format-List | Out-String -Stream | & scripts/redact.ps1
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "_V'|global\.[io]=|node(\.exe)? -e" } |
-  Select-Object ProcessId, CommandLine
+  Select-Object ProcessId, CommandLine | Out-String -Stream | & scripts/redact.ps1
 Get-NetTCPConnection -State Established | Where-Object { $_.RemoteAddress -eq '198.105.127.210' }
 Get-NetTCPConnection -State Established | ForEach-Object {
   $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
@@ -27,7 +27,7 @@ Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory | Where-Object Creation
 
 ## How it got in
 ```powershell
-Get-Content (Get-PSReadLineOption).HistorySavePath | Select-String 'npm (i|install|run)|pnpm|yarn|bun |git clone' | Select-Object -Last 50
+Get-Content (Get-PSReadLineOption).HistorySavePath | Select-String 'npm (i|install|run)|pnpm|yarn|bun |git clone' | Select-Object -Last 50 | Out-String -Stream | & scripts/redact.ps1
 npm ls -g --depth=0 2>$null
 Get-ChildItem "$env:USERPROFILE\.vscode\extensions", "$env:USERPROFILE\.cursor\extensions" -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -First 30 Name, LastWriteTime

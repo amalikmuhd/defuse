@@ -1,11 +1,11 @@
 # Linux: read-only checks
 
-Set `SINCE` (e.g. `2026-05-01`). Nothing here changes the system.
+Set `SINCE` (e.g. `2026-05-01`). Nothing here changes the system. Commands that can show tokens (process command lines, shell history) are piped through `scripts/redact.sh`; keep it that way.
 
 ## Processes and network
 ```bash
-ps -eo pid,ppid,user,lstart,args | grep -Ei 'node|bun|deno|python' | grep -v grep
-ps -eo pid,ppid,args | grep -E "_V=|global\\.[io]=|node -e" | grep -v grep
+ps -eo pid,ppid,user,lstart,args | grep -Ei 'node|bun|deno|python' | grep -v grep | scripts/redact.sh
+ps -eo pid,ppid,args | grep -E "_V=|global\\.[io]=|node -e" | grep -v grep | scripts/redact.sh
 ss -tnp state established 2>/dev/null | grep -Ei 'node|bun|python'
 ss -tnp 2>/dev/null | grep 198.105.127.210
 ```
@@ -22,7 +22,7 @@ grep -nE 'node -e|curl .*\| *(ba)?sh|base64 -d' ~/.bashrc ~/.profile ~/.zshrc 2>
 
 ## How it got in
 ```bash
-grep -nE 'npm (i|install|run)|pnpm|yarn|bun (i|install|run)|git clone' ~/.bash_history ~/.zsh_history 2>/dev/null | tail -50
+grep -nE 'npm (i|install|run)|pnpm|yarn|bun (i|install|run)|git clone' ~/.bash_history ~/.zsh_history 2>/dev/null | tail -50 | scripts/redact.sh
 ls -la "$(npm root -g 2>/dev/null)" 2>/dev/null
 ls -lt ~/.vscode/extensions ~/.vscode-server/extensions ~/.cursor/extensions 2>/dev/null | head -30
 ```

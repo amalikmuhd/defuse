@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.14.2",
+  "version": "2026.12.15",
   "notes": "Patterns are JavaScript regular expressions (as strings). 'scope': 'config' applies only to build/tool config files, 'code' to any scanned JS/TS file, 'any' to every scanned file. Severity: critical = known malware family or C2; high = strong injection signal; medium = suspicious, needs a human look.",
   "configFile": "(^|/)(\\.?eslintrc(\\.[cm]?js)?|[^/]*\\.config\\.[cm]?[jt]s|babel\\.config\\.json|metro\\.config\\.js|app\\.config\\.[jt]s)$",
   "families": [
@@ -33,5 +33,12 @@
     "why": "Install-time script that downloads or evaluates code."
   },
   "badPackages": [],
-  "longLineAllow": ["\\.min\\.[cm]?js$", "\\.umd\\.js$", "(^|/)(vendor|dist|build|out|public/static)/"]
+  "longLineAllow": ["\\.min\\.[cm]?js$", "\\.umd\\.js$", "(^|/)(vendor|dist|build|out|public/static)/"],
+  "inertSamples": [
+    "25377b387603fca16b46b6ff7067a489d9af5fcd4df3e3a5773b9b0b343c26b2",
+    "5ba0455a53f15300ff853d3aacd7db654ce45ae1c0e7c5b43ff64e7d48e8474c",
+    "8eea168217a91eb7d7328f607238f4e53f93199ba56cf5ba61b01e0d13c04867",
+    "c8d033f98ae772c965ff6d45fa0d6578803a40b630eda710d527b2ac1968e3c1",
+    "e358dbbaf49f47af608537930b78082c50f03c908ced2e31bbfc123e2b4f9ee1"
+  ]
 }

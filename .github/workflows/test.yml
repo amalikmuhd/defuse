@@ -37,11 +37,18 @@ jobs:
       - name: Scanner on Windows
         shell: pwsh
         run: |
-          node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/infected --min medium
+          node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/infected --min medium --scan-samples
           if ($LASTEXITCODE -ne 1) { throw "expected findings (exit 1), got $LASTEXITCODE" }
           node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/clean --min medium
           if ($LASTEXITCODE -ne 0) { throw "expected clean (exit 0), got $LASTEXITCODE" }
           $global:LASTEXITCODE = 0
+      - name: Redaction on Windows
+        shell: pwsh
+        run: |
+          $out = 'git clone https://ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE@github.com/a/b', 'AWS_SECRET_ACCESS_KEY=fakesecretvalue npm run deploy', 'curl -H "Authorization: Bearer fakebearer" x', 'npm run dev' | & ./plugins/defuse/skills/defuse/scripts/redact.ps1
+          $out
+          if (($out -join ' ') -match 'FAKEFAKE|fakesecretvalue|fakebearer') { throw 'redaction leaked a secret' }
+          if ($out[-1] -ne 'npm run dev') { throw 'redaction changed an ordinary line' }
       - name: Machine check on Windows
         shell: pwsh
         run: |

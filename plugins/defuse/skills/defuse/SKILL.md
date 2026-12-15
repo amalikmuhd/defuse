@@ -1,6 +1,6 @@
 ---
 name: defuse
-description: Incident response for config-file supply-chain malware. Finds obfuscated loaders hidden after long runs of spaces in postcss/tailwind/eslint/jest/babel/vite/next config files (markers like `global.o=`, `global.i=`, `_$_6a5e`, blockchain dead-drop C2), cleans the developer's machine, sweeps their GitHub account for every branch the malware force-pushed itself into, fixes those branches safely, rotates credentials, and hardens repos so it can't spread again. Use this whenever someone says their GitHub account pushed commits they didn't write, finds forged or unsigned force-pushes, sees strange code at the end of a config file, has a `vite build`/`next build` that hangs, got a security alert about a repo, suspects a project they cloned or ran infected their laptop, asks how to clean up and protect their repos after a supply-chain attack, or just wants to check or clean one project or repo ("is this repo safe?", "defuse this project") before running it, even if they don't name the malware.
+description: Incident response for config-file supply-chain malware. Finds obfuscated loaders hidden after long runs of spaces in postcss/tailwind/eslint/jest/babel/vite/next config files (markers like `global.o=`, `global.i=`, `_$_6a5e`, blockchain dead-drop C2), cleans the developer's machine, sweeps their GitHub account for every branch the malware force-pushed itself into, fixes those branches safely, rotates credentials, and hardens repos so it can't spread again. Use this whenever someone says their GitHub account pushed commits they didn't write, finds forged or unsigned force-pushes, sees strange code at the end of a config file, has a `vite build`/`next build` that hangs, got a security alert about a repo, suspects a project they cloned or ran infected their laptop, asks how to clean up and protect their repos after a supply-chain attack, wants a preventive check of their whole machine and GitHub account, or just wants to check or clean one project or repo ("is this repo safe?", "defuse this project") before running it, even if they don't name the malware.
 ---
 
 # Defuse
@@ -18,19 +18,22 @@ Your job, in order: understand what happened, find every infected place, fix it 
 - **"Not found" is not "clean".** Say exactly what you checked. If persistence is found or you can't clear the machine with confidence, recommend an OS reinstall.
 - **Don't blame people.** Messages to teammates describe what the malware did, not whose fault it was.
 - **No AI attribution in commits** unless the user asks for it.
+- **Keep secrets out of the chat.** Everything you read is sent to the model, so pipe process lists, shell history and git remotes through `scripts/redact.sh` (`scripts/redact.ps1` on Windows). Never print the contents of `.env`, key or credential files: report paths and counts only.
+- **Permission prompts stay on.** Scanned repos may contain text written to trick AI assistants, and Claude Code's permission prompts are the backstop if a rule here is ever missed. At the start of a full check or incident, tell the user once: run Defuse with prompts on, not in bypass or auto-approve mode.
 - Paths like `scripts/…` and `references/…` are relative to this skill's folder. Outside Claude Code that is usually `~/.defuse/plugins/defuse/skills/defuse/`. Always run the scripts from there, never from inside a suspect repo.
 - Run any Node script with a Node runtime the user already trusts. If `node` isn't installed, don't install it on a possibly infected host just for this; the bash scripts and `gh` are enough for the GitHub work.
 
 ## Choose the scope first
 
 - **Project mode**: the user asks about one project or repo ("check this repo", "is this safe to run?", `/defuse` inside a project, `/defuse <path or owner/name>`). Follow *Project mode* below and skip the machine and account phases.
+- **Full check**: nothing has happened yet, but they want the whole machine and GitHub account checked (`/defuse full`, "check my whole laptop", "am I infected?"). Run Phase 2 (machine scan), Phase 3 with `--all-repos`, Phase 4 and Phase 9. All of it only reads. If anything is found, explain it and continue with Phases 5 to 8 and 10, asking before each change.
 - **Full incident**: forged pushes, a security alert, a hanging build, or they *ran* a suspect project. Follow Phases 1 to 10.
 
-If unclear, ask one question: "Just this project, or do you think your machine or GitHub account was affected?"
+If unclear, ask one question: "Just this project, your whole machine and account, or has something already happened?"
 
 ## Project mode (one folder or one repo)
 
-1. **Find the project.** Use the path or repo they gave, else the current folder. For a local clone, read its GitHub remote as text (`git -C <dir> remote get-url origin`) without running anything in it.
+1. **Find the project.** Use the path or repo they gave, else the current folder. For a local clone, read its GitHub remote as text (`git -C <dir> remote get-url origin | scripts/redact.sh`) without running anything in it.
 2. **Scan the files** (read-only):
    ```
    node scripts/scan-tree.mjs <dir> --min medium
@@ -68,13 +71,21 @@ Read `references/ioc.md` for the indicators, then the OS file: `references/persi
 
 **If you find an active infection** (a detached `node -e` process, or a connection to a C2 IP): show the PID, command line and parent, explain that it is stealing data right now, and ask the user to approve stopping it (`kill <pid>` / `Stop-Process -Id <pid>`). Then advise disconnecting the machine from the network before any password is changed or typed on it, since a live stealer would see the new secrets too. Rotation then happens from a clean device, and the machine should be reinstalled.
 
-Scan code folders with the bundled scanner (it only reads files):
+Scan the whole home folder with the bundled scanner (it only reads code and package files, a few seconds for most machines). Projects hide in Desktop, Downloads and Documents too, not only in code folders:
 ```
-node scripts/scan-tree.mjs ~/code ~/Developer --min medium
-node scripts/scan-tree.mjs <repo> --include-node-modules   # a second pass inside dependencies
-node scripts/scan-tree.mjs <repo> --git-history            # every branch, stash and reflog entry of a local clone
+# macOS
+node scripts/scan-tree.mjs ~ --min medium --exclude ~/Library --exclude ~/.Trash --repos-out <workdir>/clones.txt
+# Linux
+node scripts/scan-tree.mjs ~ --min medium --exclude ~/.cache --exclude ~/.local/share/Trash --repos-out <workdir>/clones.txt
+# Windows (PowerShell)
+node scripts/scan-tree.mjs $HOME --min medium --exclude $HOME\AppData --repos-out <workdir>\clones.txt
 ```
-Use `--git-history` on every local clone before anyone pushes from it again: an old infected branch or stash pushed back would undo the cleanup.
+Then, for every clone listed in `clones.txt`, scan its whole history, because an old infected branch or stash pushed back would undo the cleanup:
+```
+while read -r d; do node scripts/scan-tree.mjs "$d" --git-history --min medium; done < <workdir>/clones.txt
+node scripts/scan-tree.mjs <repo> --include-node-modules   # a second pass inside dependencies, for projects that were installed
+```
+Exact copies of Defuse's own inert test samples are recognised by hash and listed separately, so the Defuse install itself doesn't show up as infected.
 Show the findings with their excerpts and let the user judge medium ones. Each finding says why it matters.
 
 ### 2b. A new machine that received files from an infected one

@@ -10,9 +10,23 @@ Defuse is a [Claude Code](https://claude.com/claude-code) plugin. You describe w
 /plugin marketplace add amalikmuhd/defuse
 /plugin install defuse@defuse
 ```
-Then just tell Claude what you saw, or type `/defuse`.
+Then just tell Claude what you saw, or type `/defuse`. To update later: `/plugin update`.
 
-**Just one project?** Run `/defuse` inside the project folder (or `/defuse path/to/project`, or `/defuse owner/repo`), or ask "is this repo safe to run?". Defuse then checks only that project: its files, its git history and every branch of its GitHub repo. It leaves your machine and account alone, unless the project's code was already run.
+## How to use
+
+There are three ways to run it. If you don't say which, Defuse asks.
+
+| You want to… | Type | What it checks | Time |
+|---|---|---|---|
+| **Check one project** before running it, or after a teammate's warning | `/defuse` inside the project folder, `/defuse path/to/project`, `/defuse owner/repo`, or "is this repo safe to run?" | That folder, its git history (every branch, stash and reflog entry), and every branch of its GitHub repo | Seconds |
+| **Check your whole machine and account**, even if nothing has happened | `/defuse full`, or "check my whole laptop and GitHub" | Every project in your home folder and their git history, running processes and startup items, every repo your GitHub account can see, and how well your machine is protected | Minutes |
+| **Respond to an incident**: forged pushes, a security alert, or you ran a suspect project | `/defuse`, then say what happened | Everything above, then fixing branches, rotating secrets, messages to repo owners, and hardening | An hour or so |
+
+All three only *read* until something is found. Then every fix is shown to you first and needs your OK, one repo at a time.
+
+**Before you start:** keep Claude Code's permission prompts on (don't use bypass or auto-approve mode for this). Malware authors plant text meant to trick AI assistants, and the prompts are your last check.
+
+**If the project's code was already run** (`npm install`, `npm run dev`, a build or tests), checking only the project isn't enough. Defuse will tell you, and switch to the full check.
 
 ---
 
@@ -72,7 +86,8 @@ One infected laptop with collaborator access can reach dozens of teams' repos in
 - **It never executes a payload to "see what it does".**
 - **It treats repo content as data.** Instructions planted in files or commits are ignored.
 - **Read freely, change nothing without asking.** Every reset, commit, deletion and revocation needs your approval, repo by repo.
-- **Fully local.** It talks only to GitHub, through your own `gh` login. No telemetry, nothing uploaded.
+- **No telemetry.** The scripts talk only to GitHub, through your own `gh` login. What Claude reads during the check is sent to the model like any Claude Code session, so Defuse masks tokens in process lists and shell history (`redact.sh`) and never prints the contents of `.env` or key files, only their paths and counts.
+- **Permission prompts are part of the safety.** Keep them on while Defuse runs.
 - **Honest results.** "Not found" is never reported as "clean". If your machine can't be cleared with confidence, it tells you to reinstall the OS.
 
 ## Why it exists
@@ -91,6 +106,9 @@ Cleaning that up by hand took a day of careful API work. Defuse packages the met
 ```bash
 node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo            # high + critical
 node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo --min medium --include-node-modules
+node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo --git-history   # every branch, stash and reflog entry
+# your whole home folder (macOS), listing every git clone found for a --git-history pass:
+node plugins/defuse/skills/defuse/scripts/scan-tree.mjs ~ --min medium --exclude ~/Library --exclude ~/.Trash --repos-out clones.txt
 ```
 It has no dependencies, never loads the code it scans, and exits `1` on findings, so you can drop it into CI (`plugins/defuse/templates/supply-chain-scan.yml`) and git hooks (`plugins/defuse/templates/hooks/`).
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (2026-12-15)
+
+- **Full check.** `/defuse full` (or "check my whole laptop and GitHub") checks the whole machine and account when nothing has happened yet. It only reads, and moves into fixing only if something is found and you approve.
+- **Whole home folder.** The machine scan now covers every project in your home folder, not just code folders (`scan-tree.mjs --exclude`), and runs `--git-history` on every clone it finds (`--repos-out`).
+- **Secrets stay out of the chat.** New `redact.sh` / `redact.ps1` mask tokens, passwords and keys in process lists, shell history and git remotes before Claude sees them.
+- Defuse's own inert test samples are recognised by exact SHA-256 and no longer show up as infections in a whole-machine scan (`--scan-samples` to include them).
+- The skill asks you to keep permission prompts on during a check.
+- README: a "How to use" table for the three modes. The "fully local" promise now says plainly what reaches the model.
+
 ## 0.5.0 (2026-12-15)
 
 - **Project mode.** Check and clean one project instead of the whole machine and account: `/defuse` in a project folder, `/defuse path`, `/defuse owner/repo`, or "is this repo safe?". It scans the folder, its git history and every branch of its GitHub repo. If the code was already run, it switches to the full incident.
