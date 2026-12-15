@@ -66,6 +66,22 @@ $NODE $SCAN "$gh_tmp" --min critical >/dev/null; [ $? -eq 0 ] && pass "working t
 $NODE $SCAN "$gh_tmp" --git-history --json --min critical | grep -q '"id": "DD-GLOBAL-O"' && pass "payload only in a stash is found with --git-history" || bad "history mode missed stashed payload"
 rm -rf "$gh_tmp"
 
+echo "scanner: which branches are still infected"
+tt=$(mktemp -d)
+( cd "$tt" && git init -q -b main && git config user.email t@example.com && git config user.name t \
+  && printf 'export default {};\n' > postcss.config.mjs && git add . && git commit -qm clean \
+  && git checkout -qb fixed && cp "$OLDPWD/tests/fixtures/infected/postcss.config.mjs" . && git commit -qam infect \
+  && printf 'export default {};\n' > postcss.config.mjs && git commit -qam fix \
+  && git checkout -qb still-bad main && cp "$OLDPWD/tests/fixtures/infected/postcss.config.mjs" sub.postcss.config.mjs \
+  && git add . && git commit -qm infect2 && git checkout -q main )
+out=$($NODE $SCAN "$tt" --git-history --min critical --json)
+grep -q '"ref": "heads/still-bad"' <<<"$out" && pass "infected branch tip reported" || bad "infected tip missed"
+grep -q '"ref": "heads/fixed"' <<<"$out" && bad "fixed branch reported as infected" || pass "branch fixed on top is not reported"
+$NODE $SCAN "$tt" --git-history --tips-only --min critical >/dev/null; [ $? -eq 1 ] && pass "--tips-only fails while a tip is infected" || bad "--tips-only exit code"
+( cd "$tt" && git branch -qD still-bad && git stash list >/dev/null )
+$NODE $SCAN "$tt" --git-history --tips-only --min critical >/dev/null; [ $? -eq 0 ] && pass "--tips-only passes when only old history is infected" || bad "--tips-only flagged history-only"
+rm -rf "$tt"
+
 echo "scanner: SARIF"
 sf=$(mktemp); $NODE $SCAN tests/fixtures/infected --sarif "$sf" >/dev/null
 grep -q '"version": "2.1.0"' "$sf" && grep -q '"ruleId": "DD-GLOBAL-O"' "$sf" && grep -q '"startLine"' "$sf" && pass "SARIF 2.1.0 with rule ids and lines" || bad "SARIF output"

@@ -107,6 +107,7 @@ Cleaning that up by hand took a day of careful API work. Defuse packages the met
 node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo            # high + critical
 node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo --min medium --include-node-modules
 node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo --git-history   # every branch, stash and reflog entry
+node plugins/defuse/skills/defuse/scripts/scan-tree.mjs path/to/repo --git-history --tips-only   # only branches whose latest version is still infected
 # your whole home folder (macOS), listing every git clone found for a --git-history pass:
 node plugins/defuse/skills/defuse/scripts/scan-tree.mjs ~ --min medium --exclude ~/Library --exclude ~/.Trash --repos-out clones.txt
 ```

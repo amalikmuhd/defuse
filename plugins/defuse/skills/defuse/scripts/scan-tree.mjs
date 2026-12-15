@@ -6,6 +6,9 @@
 //                            [--include-node-modules] [--min high|medium|critical] [--strict]
 //                            [--exclude DIR]... [--repos-out FILE]
 // --exclude:     skip this folder (repeatable), e.g. scanning a whole home: ~ --exclude ~/Library --exclude ~/.Trash
+// --tips-only:  with --git-history, report only infected files that are in the LATEST version of a branch, remote-tracking
+//                branch, tag or stash (the ones that would run again if checked out or pushed). Infected versions that are only
+//                deep in history, under a later fix, are counted but not listed, and don't change the exit code.
 // --scan-samples: also report Defuse's own inert test samples (skipped by default by exact SHA-256)
 // --repos-out:   write the path of every git clone found during the walk, one per line (for a --git-history pass)
 // --git-history: each dir is a git repo; scan every file version reachable from any branch, tag, stash or reflog
@@ -66,6 +69,9 @@ const SKIP_SELF = new Set([resolve(SELF), resolve(sigFile)]);
 const EXCLUDE = new Set(optAll('--exclude').map((d) => resolve(d)));
 const reposOut = opt('--repos-out', null);
 const gitRoots = [];
+const tipsOnly = flag('--tips-only');
+const tipHits = [];   // { repo, ref, files[] }: refs whose latest version still holds an infected file
+let historyOnly = 0;  // infected file versions found only in older history
 // Defuse's own inert test samples, identified by exact SHA-256 only (a path or marker could be faked; an exact copy of
 // an inert file is inert). They are listed separately and never counted as findings.
 const INERT = new Set(flag('--scan-samples') ? [] : SIG.inertSamples || []);
@@ -186,6 +192,7 @@ function scanHistory(repo) {
     if (wanted(path) && !paths.has(sha)) paths.set(sha, path);
   }
   if (paths.size === 0) return;
+  const bad = new Set(), start = findings.length;
   const out = git(repo, ['cat-file', '--batch'], [...paths.keys()].join('\n') + '\n');
   let pos = 0;
   while (pos < out.length) {
@@ -203,9 +210,79 @@ function scanHistory(repo) {
     scanText(body.toString('utf8'), paths.get(sha), 0);
     for (let i = before; i < findings.length; i++) {
       findings[i].file = label;
+      findings[i].blob = sha;
       findings[i].where = `git -C ${repo} log --all --reflog --oneline --find-object=${sha}`;
+      if (RANK[findings[i].severity] >= MIN) bad.add(sha);
     }
   }
+  if (bad.size) checkTips(repo, bad, start);
+}
+
+// Which refs still have an infected file in their latest version? Trees are read level by level in one git call per level,
+// and shared subtrees are read once, so this stays fast with thousands of branches.
+function checkTips(repo, bad, start) {
+  const hashLen = git(repo, ['rev-parse', '--show-object-format']).toString().trim() === 'sha256' ? 32 : 20;
+  const refs = git(repo, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'])
+    .toString('utf8').split('\n').filter((r) => r && !r.endsWith('/HEAD'));
+  if (!refs.length) return;
+  const roots = git(repo, ['cat-file', '--batch-check'], refs.map((r) => `${r}^{tree}`).join('\n') + '\n')
+    .toString('utf8').split('\n').slice(0, refs.length).map((l) => (/^[0-9a-f]+ tree /.test(l) ? l.split(' ')[0] : null));
+  const trees = new Map(); // tree sha -> [{ name, sha, isTree }]
+  let level = [...new Set(roots.filter(Boolean))];
+  while (level.length) {
+    const out = git(repo, ['cat-file', '--batch'], level.join('\n') + '\n');
+    const next = new Set();
+    let pos = 0;
+    while (pos < out.length) {
+      const nl = out.indexOf(10, pos);
+      const [sha, type, size] = out.subarray(pos, nl).toString('utf8').split(' ');
+      const len = Number(size) || 0;
+      const body = out.subarray(nl + 1, nl + 1 + len);
+      pos = nl + 1 + len + 1;
+      if (type !== 'tree') continue;
+      const entries = [];
+      for (let i = 0; i < body.length;) {
+        const sp = body.indexOf(32, i), nul = body.indexOf(0, sp);
+        const mode = body.subarray(i, sp).toString(), name = body.subarray(sp + 1, nul).toString('utf8');
+        const child = body.subarray(nul + 1, nul + 1 + hashLen).toString('hex');
+        i = nul + 1 + hashLen;
+        if (mode === '160000') continue; // submodule
+        const isTree = mode === '40000';
+        entries.push({ name, sha: child, isTree });
+        if (isTree && !trees.has(child)) next.add(child);
+      }
+      trees.set(sha, entries);
+    }
+    level = [...next].filter((t) => !trees.has(t));
+  }
+  const memo = new Map();
+  const badPaths = (t) => {
+    if (memo.has(t)) return memo.get(t);
+    const res = [];
+    for (const e of trees.get(t) || []) {
+      if (e.isTree) for (const p of badPaths(e.sha)) res.push(`${e.name}/${p}`);
+      else if (bad.has(e.sha)) res.push(e.name);
+    }
+    memo.set(t, res);
+    return res;
+  };
+  // Blobs present in some ref's latest tree (whatever their path there).
+  const atTip = new Set();
+  const seen = new Set();
+  const collect = (t) => {
+    if (seen.has(t) || !badPaths(t).length) return;
+    seen.add(t);
+    for (const e of trees.get(t) || []) if (e.isTree) collect(e.sha); else if (bad.has(e.sha)) atTip.add(e.sha);
+  };
+  refs.forEach((ref, i) => {
+    if (!roots[i]) return;
+    const files = badPaths(roots[i]);
+    if (!files.length) return;
+    tipHits.push({ repo, ref: ref.replace(/^refs\//, ''), files });
+    collect(roots[i]);
+  });
+  for (const f of findings.slice(start)) if (f.blob) f.atTip = atTip.has(f.blob);
+  historyOnly += [...bad].filter((b) => !atTip.has(b)).length;
 }
 
 function walk(dir, root) {
@@ -257,7 +334,7 @@ function toSarif(list) {
   };
 }
 
-const shown = findings.filter((f) => RANK[f.severity] >= MIN);
+const shown = findings.filter((f) => RANK[f.severity] >= MIN && !(tipsOnly && f.blob && !f.atTip));
 if (opt('--sarif')) writeFileSync(opt('--sarif'), JSON.stringify(toSarif(shown), null, 2));
 if (reposOut) writeFileSync(reposOut, gitRoots.map((d) => d + '\n').join(''));
 
@@ -266,7 +343,7 @@ const sigDate = new Date(String(SIG.version).split('.').slice(0, 3).join('-'));
 const ageDays = Math.floor((Date.now() - sigDate) / 86400000);
 if (ageDays > 60) console.error(`defuse: signatures are ${ageDays} days old. Update: git -C ~/.defuse pull (or /plugin update in Claude Code).`);
 if (flag('--json')) {
-  console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned, inertSamples: samples }, null, 2));
+  console.log(JSON.stringify({ signaturesVersion: SIG.version, filesScanned, findings: shown, unscanned, inertSamples: samples, ...(flag('--git-history') ? { infectedTips: tipHits, historyOnly } : {}) }, null, 2));
 } else {
   console.log(`defuse scan · signatures ${SIG.version} · ${filesScanned} code/package files scanned in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   if (unscanned.length) {
@@ -286,6 +363,16 @@ if (flag('--json')) {
       if (f.where) console.log(`  commits: ${f.where}`);
     }
     console.log(`\n${shown.length} finding(s). Do NOT install, build, run dev or test in this tree until they are resolved.`);
+  }
+  if (flag('--git-history')) {
+    if (tipHits.length) {
+      console.log(`\nSTILL INFECTED in the latest version of ${tipHits.length} branch(es)/tag(s)/stash. Checking out, running or pushing these brings the malware back:`);
+      for (const t of tipHits.slice(0, 50)) console.log(`  ${t.repo}  ${t.ref}: ${t.files.slice(0, 5).join(' ')}${t.files.length > 5 ? ` (+${t.files.length - 5} more)` : ''}`);
+      if (tipHits.length > 50) console.log(`  … and ${tipHits.length - 50} more (see --json)`);
+    } else if (findings.some((f) => f.blob)) {
+      console.log('\nNo branch, remote-tracking branch, tag or stash has an infected file in its latest version.');
+    }
+    if (historyOnly) console.log(`${historyOnly} infected file version(s) exist only in older history, under later fixes: inert unless someone checks out those exact old commits.`);
   }
 }
 process.exit(shown.length || (strict && unscanned.length) ? 1 : 0);

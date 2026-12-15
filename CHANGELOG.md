@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (2026-12-15)
+
+- **Which branches are still dangerous.** `--git-history` now also says which branches, remote-tracking branches, tags and stashes still have an infected file in their latest version, separately from infected versions that only exist deep in history under a later fix. `--tips-only` lists only the dangerous ones and sets the exit code from them. It stays fast with thousands of branches (3.5 s for 1,366 refs).
+- The machine scan uses it on every local clone and proposes the smallest fix per branch: fast-forward to the fixed GitHub branch, delete a local branch whose commits are all on GitHub, or a payload-only commit.
+
 ## 0.6.0 (2026-12-15)
 
 - **Full check.** `/defuse full` (or "check my whole laptop and GitHub") checks the whole machine and account when nothing has happened yet. It only reads, and moves into fixing only if something is found and you approve.
