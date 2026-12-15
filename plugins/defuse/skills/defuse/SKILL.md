@@ -1,6 +1,6 @@
 ---
 name: defuse
-description: Incident response for config-file supply-chain malware. Finds obfuscated loaders hidden after long runs of spaces in postcss/tailwind/eslint/jest/babel/vite/next config files (markers like `global.o=`, `global.i=`, `_$_6a5e`, blockchain dead-drop C2), cleans the developer's machine, sweeps their GitHub account for every branch the malware force-pushed itself into, fixes those branches safely, rotates credentials, and hardens repos so it can't spread again. Use this whenever someone says their GitHub account pushed commits they didn't write, finds forged or unsigned force-pushes, sees strange code at the end of a config file, has a `vite build`/`next build` that hangs, got a security alert about a repo, suspects a project they cloned or ran infected their laptop, or asks how to clean up and protect their repos after a supply-chain attack, even if they don't name the malware.
+description: Incident response for config-file supply-chain malware. Finds obfuscated loaders hidden after long runs of spaces in postcss/tailwind/eslint/jest/babel/vite/next config files (markers like `global.o=`, `global.i=`, `_$_6a5e`, blockchain dead-drop C2), cleans the developer's machine, sweeps their GitHub account for every branch the malware force-pushed itself into, fixes those branches safely, rotates credentials, and hardens repos so it can't spread again. Use this whenever someone says their GitHub account pushed commits they didn't write, finds forged or unsigned force-pushes, sees strange code at the end of a config file, has a `vite build`/`next build` that hangs, got a security alert about a repo, suspects a project they cloned or ran infected their laptop, asks how to clean up and protect their repos after a supply-chain attack, or just wants to check or clean one project or repo ("is this repo safe?", "defuse this project") before running it, even if they don't name the malware.
 ---
 
 # Defuse
@@ -20,6 +20,33 @@ Your job, in order: understand what happened, find every infected place, fix it 
 - **No AI attribution in commits** unless the user asks for it.
 - Paths like `scripts/…` and `references/…` are relative to this skill's folder. Outside Claude Code that is usually `~/.defuse/plugins/defuse/skills/defuse/`. Always run the scripts from there, never from inside a suspect repo.
 - Run any Node script with a Node runtime the user already trusts. If `node` isn't installed, don't install it on a possibly infected host just for this; the bash scripts and `gh` are enough for the GitHub work.
+
+## Choose the scope first
+
+- **Project mode**: the user asks about one project or repo ("check this repo", "is this safe to run?", `/defuse` inside a project, `/defuse <path or owner/name>`). Follow *Project mode* below and skip the machine and account phases.
+- **Full incident**: forged pushes, a security alert, a hanging build, or they *ran* a suspect project. Follow Phases 1 to 10.
+
+If unclear, ask one question: "Just this project, or do you think your machine or GitHub account was affected?"
+
+## Project mode (one folder or one repo)
+
+1. **Find the project.** Use the path or repo they gave, else the current folder. For a local clone, read its GitHub remote as text (`git -C <dir> remote get-url origin`) without running anything in it.
+2. **Scan the files** (read-only):
+   ```
+   node scripts/scan-tree.mjs <dir> --min medium
+   node scripts/scan-tree.mjs <dir> --git-history             # if it's a git clone: all branches, stashes, reflog
+   node scripts/scan-tree.mjs <dir> --include-node-modules    # only if node_modules exists
+   ```
+3. **Scan the repo on GitHub**, if there is one: every branch, whoever pushed.
+   ```
+   scripts/sweep-github.sh --out <workdir> --repo owner/name   # use a fresh workdir per project
+   scripts/plan-fix.sh --out <workdir>
+   ```
+4. **Ask the one question that changes everything:** has anyone run this project's code on this machine (`npm install/dev/build/test`, opened it in an editor that loads configs)? If yes and it was infected, the machine and GitHub account are in scope: say so plainly and switch to the full incident (Phase 1). Project mode is only enough when the code never ran.
+5. **Fix, with approval.**
+   - GitHub branches: Phase 5 (`apply-fix.sh --repo owner/name`, dry run first). For repos they don't own, ask whether to fix or only notify (Phase 7).
+   - The local copy: after GitHub is clean, the safest path is a fresh clone. Old local branches and stashes still hold the payload, so never push them back. If there's no remote, offer to remove the payload by hand: delete from the start of the long whitespace run to the end of that line, change nothing else, then re-scan to show it's gone.
+6. **Report**: what was scanned (folder, history, which branches on GitHub), what was found, what was fixed, what's left, and the signatures version. If nothing was found, say exactly what was checked, not "clean". Offer Phase 8's scanner + CI check for this repo.
 
 ## Phase 1: Triage
 
