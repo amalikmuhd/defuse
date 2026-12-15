@@ -42,3 +42,11 @@ jobs:
           node plugins/defuse/skills/defuse/scripts/scan-tree.mjs tests/fixtures/clean --min medium
           if ($LASTEXITCODE -ne 0) { throw "expected clean (exit 0), got $LASTEXITCODE" }
           $global:LASTEXITCODE = 0
+      - name: Machine check on Windows
+        shell: pwsh
+        run: |
+          $out = & ./plugins/defuse/skills/defuse/scripts/machine-check.ps1
+          $out
+          foreach ($k in 'os','key_store','disk_encryption','firewall','ssh_key','env_files') {
+            if (-not ($out -match "^$k=")) { throw "missing $k" }
+          }

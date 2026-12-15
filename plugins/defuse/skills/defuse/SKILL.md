@@ -110,7 +110,18 @@ Read `references/hardening.md`. Offer, in this order of impact:
 5. **Scanner in every repo**: add `scripts/scan-tree.mjs` + `signatures.json` + `templates/supply-chain-scan.yml` + hooks via a PR.
 6. **Outbound firewall** (LuLu / OpenSnitch / Windows Firewall rule) blocking the C2 IPs.
 
-## Phase 9: Final report
+## Phase 9: Personal protection plan
+
+After cleanup, look at **this** machine and recommend what fits it, not a generic list.
+```
+scripts/machine-check.sh            # macOS / Linux
+pwsh scripts/machine-check.ps1      # Windows
+```
+It only reads (no password, no changes) and prints facts and counts, never secrets. Then read `references/recommendations.md`, keep the rules whose condition matches, and show **at most 8** items in a table grouped **Now / This week / Nice to have**, each with one line of why and the steps for their OS. Tailor the advice: Apple silicon → Secretive; a TPM → Windows Hello keys; little RAM → OrbStack or Podman instead of Docker Desktop.
+
+Offer to do the items marked *agent can do* (npmrc, git signing config, trimming `gh` scopes, Workspace Trust), each with approval. For OS security settings (encryption, firewall, sharing, updates), give the exact steps and let the user do them. Mention any facts that came back `unknown`.
+
+## Phase 10: Final report
 
 End with:
 - a table: repo · branch · bad SHA · clean SHA or fix commit · action · status;
@@ -118,4 +129,5 @@ End with:
 - persistence found (or "none found, with what was checked");
 - credentials still to rotate;
 - an honest verdict on the machine: trust after cleanup, or reinstall;
+- the personal protection plan from Phase 9, with what's done and what's left;
 - the signatures version used (`signatures.json` → `version`).

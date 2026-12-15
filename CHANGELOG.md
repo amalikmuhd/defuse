@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2026-12-14)
+
+- **Personal protection plan (Phase 9).** After cleanup, `machine-check.sh` / `machine-check.ps1` read the machine (hardware key store, RAM, disk, encryption, updates, firewall, remote access, backups, dev tools, git/GitHub setup, number of secret files; read-only, no secrets printed). The skill then recommends at most 8 fixes that fit it, grouped Now / This week / Nice to have (`references/recommendations.md`).
+- Author and social links.
+
 ## 0.3.0 (2026-12-14)
 
 Security

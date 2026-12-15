@@ -1,5 +1,7 @@
 # Hardening
 
+For advice that fits the user's own machine (key store, RAM, OS settings), run `scripts/machine-check.sh` / `machine-check.ps1` and use `recommendations.md`. This file covers repos and accounts.
+
 Offer each step, explain the trade-off in one sentence, apply only with approval, then prove it works.
 
 ## 1. Rulesets: a stolen credential can't rewrite history
