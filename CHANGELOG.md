@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-15)
+
+- **Project mode.** Check and clean one project instead of the whole machine and account: `/defuse` in a project folder, `/defuse path`, `/defuse owner/repo`, or "is this repo safe?". It scans the folder, its git history and every branch of its GitHub repo. If the code was already run, it switches to the full incident.
+- `sweep-github.sh --repo owner/name` scans every branch of one repo, whoever pushed.
+
 ## 0.4.0 (2026-12-14)
 
 - **Personal protection plan (Phase 9).** After cleanup, `machine-check.sh` / `machine-check.ps1` read the machine (hardware key store, RAM, disk, encryption, updates, firewall, remote access, backups, dev tools, git/GitHub setup, number of secret files; read-only, no secrets printed). The skill then recommends at most 8 fixes that fit it, grouped Now / This week / Nice to have (`references/recommendations.md`).
