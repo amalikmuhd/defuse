@@ -80,11 +80,13 @@ node scripts/scan-tree.mjs ~ --min medium --exclude ~/.cache --exclude ~/.local/
 # Windows (PowerShell)
 node scripts/scan-tree.mjs $HOME --min medium --exclude $HOME\AppData --repos-out <workdir>\clones.txt
 ```
-Then, for every clone listed in `clones.txt`, scan its whole history, because an old infected branch or stash pushed back would undo the cleanup:
+Then, for every clone listed in `clones.txt`, check which branches, remote-tracking branches, tags and stashes still have an infected file **in their latest version**. Those are the dangerous ones: checking one out and running it, or pushing it, brings the malware back.
 ```
-while read -r d; do node scripts/scan-tree.mjs "$d" --git-history --min medium; done < <workdir>/clones.txt
+while read -r d; do node scripts/scan-tree.mjs "$d" --git-history --tips-only --min high; done < <workdir>/clones.txt
 node scripts/scan-tree.mjs <repo> --include-node-modules   # a second pass inside dependencies, for projects that were installed
 ```
+Infected versions that exist only deeper in history, under a later fix commit, are normal after a cleanup and harmless unless someone checks out that exact old commit. Report their count, don't ask the user to act on them.
+For each infected tip, compare it with GitHub before proposing a fix: if the remote branch is ahead with the fix, fast-forward the local branch (`git fetch . origin/<b>:<b>`, which refuses anything but a fast-forward); if every commit on it is already on a remote branch, the local branch can be deleted; otherwise strip the payload in a new commit. Ask before each one. Drop `--tips-only` to list every infected version in history.
 Exact copies of Defuse's own inert test samples are recognised by hash and listed separately, so the Defuse install itself doesn't show up as infected.
 Show the findings with their excerpts and let the user judge medium ones. Each finding says why it matters.
 
