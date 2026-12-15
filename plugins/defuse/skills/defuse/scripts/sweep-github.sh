@@ -6,9 +6,10 @@
 # of each touched repo, not just branches whose head is a force-push, because later normal
 # pushes hide infected commits underneath.
 #
-# Usage: sweep-github.sh --out DIR [--user LOGIN] [--period year|quarter|month] [--repos FILE] [--all-repos] [--jobs N]
+# Usage: sweep-github.sh --out DIR [--user LOGIN] [--period year|quarter|month] [--repo OWNER/NAME]... [--repos FILE] [--all-repos] [--jobs N]
 #   --out DIR     working dir (resumable: re-run to continue after an interruption)
 #   --user LOGIN  whose pushes to trace (default: the logged-in gh user)
+#   --repo O/N    one project only: scan every branch of this repo, whoever pushed (repeatable)
 #   --repos FILE  scan only these owner/name repos (one per line)
 #   --all-repos   scan every visible repo, not only ones the account pushed to
 #   --jobs N      repos scanned in parallel (default 4; 1 = sequential)
@@ -18,17 +19,25 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 
-OUT=""; USER_LOGIN=""; PERIOD=year; REPOS_FILE=""; ALL=0; JOBS=4
+OUT=""; USER_LOGIN=""; PERIOD=year; REPOS_FILE=""; ALL=0; JOBS=4; ONE_REPOS=
 while [ $# -gt 0 ]; do
   case $1 in
     --out) OUT=$2; shift 2;; --user) USER_LOGIN=$2; shift 2;; --period) PERIOD=$2; shift 2;;
-    --repos) REPOS_FILE=$2; shift 2;; --all-repos) ALL=1; shift;; --jobs) JOBS=$2; shift 2;;
+    --repos) REPOS_FILE=$2; shift 2;; --repo) ONE_REPOS="$ONE_REPOS $2"; shift 2;; --all-repos) ALL=1; shift;; --jobs) JOBS=$2; shift 2;;
     -h|--help) sed -n '2,20p' "$0"; exit 0;; *) die "unknown option $1";;
   esac
 done
 [ -n "$OUT" ] || die "--out DIR is required"
 need
 mkdir -p "$OUT/blobcache" "$OUT/commitcache" "$OUT/hits.d" "$OUT/done"
+# --repo: a single project. Scan all its branches even if this account never pushed there.
+if [ -n "$ONE_REPOS" ]; then
+  for r in $ONE_REPOS; do
+    case $r in */*) ;; *) die "--repo needs owner/name, got '$r'";; esac
+    echo "$r"
+  done > "$OUT/repos.input"
+  REPOS_FILE="$OUT/repos.input"; ALL=1
+fi
 [ -n "$USER_LOGIN" ] || USER_LOGIN=$(ghx user -q .login) || die "cannot read gh user"
 note "tracing pushes by '$USER_LOGIN' over the last $PERIOD"
 
